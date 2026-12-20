@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title><%= title %></title>
+  <meta name="description" content="Hospital Information System with Admin, Receptionist, and Doctor role workflows for managing specialists, patients, folders, tests, and medicines." />
+  <meta property="og:title" content="HospitalApp (HIS)" />
+  <meta property="og:description" content="Hospital Information System with Admin, Receptionist, and Doctor role workflows for managing specialists, patients, folders, tests, and medicines." />
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #f5f7f9;
+      color: #1f2933;
+      line-height: 1.5;
+    }
+    header {
+      background: #102a43;
+      color: #fff;
+      padding: 12px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    header a.brand {
+      color: #fff;
+      text-decoration: none;
+      font-weight: 600;
+      font-size: 16px;
+    }
+    nav { display: flex; align-items: center; gap: 12px; font-size: 14px; }
+    nav a { color: #d9e2ec; text-decoration: none; }
+    nav a:hover { color: #fff; text-decoration: underline; }
+    main { max-width: 1020px; margin: 24px auto; padding: 0 16px 40px; }
+    h1 { font-size: 22px; margin: 0 0 8px; }
+    h2 { font-size: 17px; margin: 0 0 12px; }
+    p.muted { color: #52606d; margin: 0 0 16px; font-size: 14px; }
+    .card {
+      background: #fff;
+      border: 1px solid #d9e2ec;
+      border-radius: 6px;
+      padding: 20px;
+      margin-bottom: 20px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 20px;
+    }
+    .flash {
+      padding: 10px 14px;
+      border-radius: 4px;
+      margin-bottom: 16px;
+      font-size: 14px;
+      border: 1px solid transparent;
+    }
+    .flash.ok { background: #e3f9e5; border-color: #a3d9a5; color: #1f5f2b; }
+    .flash.err { background: #ffe3e3; border-color: #f29b9b; color: #780a0a; }
+    label { display: block; font-size: 13px; font-weight: 600; margin: 10px 0 4px; }
+    input, select, textarea {
+      width: 100%;
+      padding: 8px 10px;
+      border: 1px solid #bcccdc;
+      border-radius: 4px;
+      font-size: 14px;
+      font-family: inherit;
+    }
+    textarea { min-height: 72px; resize: vertical; }
+    button {
+      margin-top: 12px;
+      padding: 8px 14px;
+      background: #243b53;
+      color: #fff;
+      border: none;
+      border-radius: 4px;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    button:hover { background: #102a43; }
+    button.danger { background: #9b1c1c; margin-top: 0; padding: 5px 10px; font-size: 13px; }
+    button.danger:hover { background: #7f1d1d; }
+    button.link-btn {
+      background: transparent;
+      border: 1px solid #829ab1;
+      color: #fff;
+      margin-top: 0;
+      padding: 4px 10px;
+      font-size: 13px;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td {
+      text-align: left;
+      padding: 8px 10px;
+      border-bottom: 1px solid #e4e7eb;
+      vertical-align: top;
+    }
+    th { font-size: 12px; text-transform: uppercase; color: #52606d; background: #f0f4f8; }
+    .empty { color: #627d98; font-size: 14px; margin: 0; }
+    .note { font-size: 13px; color: #52606d; margin-top: 8px; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+    .table-wrap { overflow-x: auto; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <header>
+    <a class="brand" href="/">HospitalApp (HIS)</a>
+    <nav>
+      <% if (session) { %>
+        <span><%= session.username %> (<%= session.userRole.replace('ROLE_', '') %>)</span>
+        <form method="POST" action="/logout" style="margin:0;">
+          <button type="submit" class="link-btn">Sign Out</button>
+        </form>
+      <% } else { %>
+        <a href="/">Login</a>
+        <a href="/register">Register</a>
+      <% } %>
+    </nav>
+  </header>
+  <main>
+    <% if (flash && flash.message) { %>
+      <div class="flash ok"><%= flash.message %></div>
+    <% } %>
+    <% if (flash && flash.error) { %>
+      <div class="flash err"><%= flash.error %></div>
+    <% } %>

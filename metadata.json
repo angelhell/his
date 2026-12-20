@@ -1,0 +1,6 @@
+{
+  "name": "HospitalApp (HIS)",
+  "description": "Hospital Information System with Admin, Receptionist, and Doctor role workflows for managing specialists, patients, folders, tests, and medicines.",
+  "requestFramePermissions": [],
+  "capabilities": []
+}

@@ -1,0 +1,177 @@
+<%- include('partials/header') %>
+
+<h1>Admin Console</h1>
+<p class="muted">Add and list oncologists and surgeons, and delete patient folders.</p>
+
+<div class="grid">
+  <section class="card">
+    <h2>Add New Oncologist</h2>
+    <form method="POST" action="/admin/oncologists">
+      <label for="onc-name">Name</label>
+      <input id="onc-name" name="name" type="text" required />
+
+      <label for="onc-surname">Surname</label>
+      <input id="onc-surname" name="surname" type="text" required />
+
+      <label for="onc-username">Username</label>
+      <input id="onc-username" name="username" type="text" required />
+
+      <label for="onc-password">Password</label>
+      <input id="onc-password" name="password" type="password" required />
+
+      <label for="onc-profId">Professional ID</label>
+      <input id="onc-profId" name="profId" type="text" required />
+
+      <label for="onc-type">Oncologist Type</label>
+      <select id="onc-type" name="oncologistType" required>
+        <% oncologistTypes.forEach(function(t) { %>
+          <option value="<%= t %>"><%= t %></option>
+        <% }); %>
+      </select>
+
+      <label for="onc-level">Level of Career</label>
+      <select id="onc-level" name="levelOfCareer" required>
+        <% levelsOfCareer.forEach(function(l) { %>
+          <option value="<%= l %>"><%= l %></option>
+        <% }); %>
+      </select>
+
+      <button type="submit">Add Oncologist</button>
+    </form>
+  </section>
+
+  <section class="card">
+    <h2>Add New Surgeon</h2>
+    <form method="POST" action="/admin/surgeons">
+      <label for="sur-name">Name</label>
+      <input id="sur-name" name="name" type="text" required />
+
+      <label for="sur-surname">Surname</label>
+      <input id="sur-surname" name="surname" type="text" required />
+
+      <label for="sur-username">Username</label>
+      <input id="sur-username" name="username" type="text" required />
+
+      <label for="sur-password">Password</label>
+      <input id="sur-password" name="password" type="password" required />
+
+      <label for="sur-profId">Professional ID</label>
+      <input id="sur-profId" name="profId" type="text" required />
+
+      <label for="sur-type">Surgeon Type</label>
+      <select id="sur-type" name="surgeonType" required>
+        <% surgeonTypes.forEach(function(t) { %>
+          <option value="<%= t %>"><%= t %></option>
+        <% }); %>
+      </select>
+
+      <button type="submit">Add Surgeon</button>
+    </form>
+  </section>
+</div>
+
+<section class="card">
+  <h2>Oncologists (<%= oncologists.length %>)</h2>
+  <% if (oncologists.length === 0) { %>
+    <p class="empty">No oncologists registered yet.</p>
+  <% } else { %>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Name</th>
+            <th>Username</th>
+            <th>Prof ID</th>
+            <th>Type</th>
+            <th>Level of Career</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% oncologists.forEach(function(o) { %>
+            <tr>
+              <td class="mono"><%= o.id %></td>
+              <td><%= o.name %> <%= o.surname %></td>
+              <td class="mono"><%= o.username %></td>
+              <td class="mono"><%= o.profId %></td>
+              <td><%= o.oncologistType %></td>
+              <td><%= o.levelOfCareer %></td>
+            </tr>
+          <% }); %>
+        </tbody>
+      </table>
+    </div>
+  <% } %>
+</section>
+
+<section class="card">
+  <h2>Surgeons (<%= surgeons.length %>)</h2>
+  <% if (surgeons.length === 0) { %>
+    <p class="empty">No surgeons registered yet.</p>
+  <% } else { %>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Name</th>
+            <th>Username</th>
+            <th>Prof ID</th>
+            <th>Surgeon Type</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% surgeons.forEach(function(s) { %>
+            <tr>
+              <td class="mono"><%= s.id %></td>
+              <td><%= s.name %> <%= s.surname %></td>
+              <td class="mono"><%= s.username %></td>
+              <td class="mono"><%= s.profId %></td>
+              <td><%= s.surgeonType %></td>
+            </tr>
+          <% }); %>
+        </tbody>
+      </table>
+    </div>
+  <% } %>
+</section>
+
+<section class="card">
+  <h2>Patient Folders (<%= patientFolders.length %>)</h2>
+  <% if (patientFolders.length === 0) { %>
+    <p class="empty">No patient folders exist yet.</p>
+  <% } else { %>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Folder ID</th>
+            <th>Patient</th>
+            <th>Patient ID Code</th>
+            <th>First Visit</th>
+            <th>Assigned Oncologist</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% patientFolders.forEach(function(f) { %>
+            <tr>
+              <td class="mono"><%= f.id %></td>
+              <td><%= f.patientName %></td>
+              <td class="mono"><%= f.patientIdCode %></td>
+              <td><%= f.firstVisitDate %></td>
+              <td><%= f.oncologistName %></td>
+              <td>
+                <form method="POST" action="/admin/patient-folders/<%= f.id %>/delete" style="margin:0;">
+                  <button type="submit" class="danger">Delete Folder</button>
+                </form>
+              </td>
+            </tr>
+          <% }); %>
+        </tbody>
+      </table>
+    </div>
+  <% } %>
+</section>
+
+<%- include('partials/footer') %>

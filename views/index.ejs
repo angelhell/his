@@ -1,0 +1,28 @@
+<%- include('partials/header') %>
+
+<div class="card" style="max-width: 460px; margin: 24px auto;">
+  <h1>Hospital Information System</h1>
+  <p class="muted">Sign in to the Admin, Receptionist, or Doctor workspace. In-memory storage is active for this session.</p>
+
+  <form method="POST" action="/login">
+    <label for="username">Username</label>
+    <input id="username" name="username" type="text" required autocomplete="username" />
+
+    <label for="password">Password</label>
+    <input id="password" name="password" type="password" required autocomplete="current-password" />
+
+    <label for="role">Role (optional)</label>
+    <select id="role" name="role">
+      <option value="">Auto-detect from account</option>
+      <% roles.forEach(function(r) { %>
+        <option value="<%= r %>"><%= r.replace('ROLE_', '') %></option>
+      <% }); %>
+    </select>
+
+    <button type="submit">Log In</button>
+  </form>
+
+  <p class="note">No account yet? <a href="/register">Register a new user</a> (Admin, Receptionist, or Doctor).</p>
+</div>
+
+<%- include('partials/footer') %>

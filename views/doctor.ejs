@@ -1,0 +1,115 @@
+<%- include('partials/header') %>
+
+<h1>Doctor Portal</h1>
+<p class="muted">Review assigned patient folders, add anamnesis and outside tests, and manage the medicine catalogue.</p>
+
+<div class="grid">
+  <section class="card">
+    <h2>Add Anamnesis &amp; Outside Tests</h2>
+    <% if (patientFolders.length === 0) { %>
+      <p class="empty">
+        <% if (doctorKind === 'ONCOLOGIST') { %>
+          No patient folders are currently assigned to you.
+        <% } else { %>
+          No patient folders assigned. (Receptionists assign folders to Oncologist accounts created by an Admin.)
+        <% } %>
+      </p>
+    <% } else { %>
+      <form method="POST" action="/doctor/patient-folders/tests">
+        <label for="patientIdCode">Assigned Patient Folder</label>
+        <select id="patientIdCode" name="patientIdCode" required>
+          <% patientFolders.forEach(function(f) { %>
+            <option value="<%= f.patientIdCode %>">
+              <%= f.patientIdCode %> — <%= f.patient ? f.patient.name + ' ' + f.patient.surname : 'Unknown' %> (Folder #<%= f.id %>)
+            </option>
+          <% }); %>
+        </select>
+
+        <label for="anamnesisInformation">Anamnesis Information</label>
+        <textarea id="anamnesisInformation" name="anamnesisInformation" required></textarea>
+
+        <label for="outsideTestsRaw">Outside Test Catalogue Numbers (comma or newline separated)</label>
+        <textarea id="outsideTestsRaw" name="outsideTestsRaw" placeholder="e.g. LAB-101, IMG-204"></textarea>
+
+        <button type="submit">Save to Patient Folder</button>
+      </form>
+    <% } %>
+  </section>
+
+  <section class="card">
+    <h2>Add New Medicine</h2>
+    <form method="POST" action="/doctor/medicines">
+      <label for="med-name">Medicine Name</label>
+      <input id="med-name" name="name" type="text" required />
+
+      <label for="med-company">Pharmaceutical Company</label>
+      <input id="med-company" name="pharmCompany" type="text" required />
+
+      <button type="submit">Add to Catalogue</button>
+    </form>
+  </section>
+</div>
+
+<section class="card">
+  <h2>My Assigned Patient Folders (<%= patientFolders.length %>)</h2>
+  <% if (patientFolders.length === 0) { %>
+    <p class="empty">No assigned patient folders to display.</p>
+  <% } else { %>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Folder ID</th>
+            <th>Patient ID Code</th>
+            <th>Patient</th>
+            <th>First Visit</th>
+            <th>Anamnesis</th>
+            <th>Outside Tests</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% patientFolders.forEach(function(f) { %>
+            <tr>
+              <td class="mono"><%= f.id %></td>
+              <td class="mono"><%= f.patientIdCode %></td>
+              <td><%= f.patient ? f.patient.name + ' ' + f.patient.surname : '—' %></td>
+              <td><%= f.firstVisitDate %></td>
+              <td><%= f.patientAnamnesis || '—' %></td>
+              <td class="mono"><%= f.outsideTestsByCatalogueNumber.length ? f.outsideTestsByCatalogueNumber.join(', ') : '—' %></td>
+            </tr>
+          <% }); %>
+        </tbody>
+      </table>
+    </div>
+  <% } %>
+</section>
+
+<section class="card">
+  <h2>Medicine Catalogue (<%= medicines.length %>)</h2>
+  <% if (medicines.length === 0) { %>
+    <p class="empty">No medicines in catalogue yet.</p>
+  <% } else { %>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Medicine Name</th>
+            <th>Pharmaceutical Company</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% medicines.forEach(function(m) { %>
+            <tr>
+              <td class="mono"><%= m.id %></td>
+              <td><%= m.name %></td>
+              <td><%= m.pharmCompany %></td>
+            </tr>
+          <% }); %>
+        </tbody>
+      </table>
+    </div>
+  <% } %>
+</section>
+
+<%- include('partials/footer') %>

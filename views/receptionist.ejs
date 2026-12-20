@@ -1,0 +1,111 @@
+<%- include('partials/header') %>
+
+<h1>Receptionist Desk</h1>
+<p class="muted">Create new patient folders with National or Private insurance and assign an oncologist.</p>
+
+<section class="card">
+  <h2>Create New Patient Folder</h2>
+  <% if (oncologists.length === 0) { %>
+    <div class="flash err">No oncologists exist yet. Ask an Admin to add an oncologist before opening a patient folder.</div>
+  <% } %>
+  <form method="POST" action="/receptionist/patient-folders">
+    <div class="grid">
+      <div>
+        <label for="patientIdCode">Patient ID Code</label>
+        <input id="patientIdCode" name="patientIdCode" type="text" required />
+
+        <label for="patientName">Patient Name</label>
+        <input id="patientName" name="patientName" type="text" required />
+
+        <label for="patientSurname">Patient Surname</label>
+        <input id="patientSurname" name="patientSurname" type="text" required />
+
+        <label for="patientBirthDate">Birth Date</label>
+        <input id="patientBirthDate" name="patientBirthDate" type="date" required />
+      </div>
+      <div>
+        <label for="insuranceType">Insurance Type</label>
+        <select id="insuranceType" name="insuranceType" onchange="togglePrivateFields(this.value)">
+          <option value="NATIONAL">National Insurance (auto-code: surname + ID)</option>
+          <option value="PRIVATE">Private Insurance</option>
+        </select>
+
+        <div id="private-fields" class="hidden">
+          <label for="patientInsuranceCode">Private Insurance Code</label>
+          <input id="patientInsuranceCode" name="patientInsuranceCode" type="text" />
+
+          <label for="patientInsuranceCompanyName">Private Insurance Company</label>
+          <input id="patientInsuranceCompanyName" name="patientInsuranceCompanyName" type="text" />
+        </div>
+
+        <label for="patientFirstVisitDate">First Visit Date</label>
+        <input id="patientFirstVisitDate" name="patientFirstVisitDate" type="date" required />
+
+        <label for="oncologistId">Assign Oncologist</label>
+        <select id="oncologistId" name="oncologistId" required>
+          <option value="">-- Select Oncologist --</option>
+          <% oncologists.forEach(function(o) { %>
+            <option value="<%= o.id %>">#<%= o.id %> — <%= o.name %> <%= o.surname %> (<%= o.oncologistType %>)</option>
+          <% }); %>
+        </select>
+      </div>
+    </div>
+
+    <button type="submit">Create Patient Folder</button>
+  </form>
+</section>
+
+<section class="card">
+  <h2>Patients (<%= patients.length %>)</h2>
+  <% if (patients.length === 0) { %>
+    <p class="empty">No patients registered yet.</p>
+  <% } else { %>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Patient ID Code</th>
+            <th>Name</th>
+            <th>Birth Date</th>
+            <th>Insurance</th>
+            <th>Folder ID</th>
+            <th>First Visit</th>
+            <th>Assigned Oncologist</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% patients.forEach(function(p) { %>
+            <tr>
+              <td class="mono"><%= p.idCode %></td>
+              <td><%= p.name %> <%= p.surname %></td>
+              <td><%= p.birthDate %></td>
+              <td>
+                <% if (p.insurance.type === 'PRIVATE') { %>
+                  Private: <%= p.insurance.companyName %> (<span class="mono"><%= p.insurance.insuranceCode %></span>)
+                <% } else { %>
+                  National (<span class="mono"><%= p.insurance.insuranceCode %></span>)
+                <% } %>
+              </td>
+              <td class="mono"><%= p.folder ? p.folder.id : 'Deleted' %></td>
+              <td><%= p.folder ? p.folder.firstVisitDate : '—' %></td>
+              <td><%= p.oncologistName %></td>
+            </tr>
+          <% }); %>
+        </tbody>
+      </table>
+    </div>
+  <% } %>
+</section>
+
+<script>
+  function togglePrivateFields(value) {
+    var el = document.getElementById('private-fields');
+    if (value === 'PRIVATE') {
+      el.classList.remove('hidden');
+    } else {
+      el.classList.add('hidden');
+    }
+  }
+</script>
+
+<%- include('partials/footer') %>
