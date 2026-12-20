@@ -1,0 +1,82 @@
+<%- include('partials/header') %>
+
+<div class="page-header">
+  <div>
+    <h1><%= summary.patient.name %> <%= summary.patient.surname %></h1>
+    <div class="meta-line">
+      <span class="mono"><%= summary.patient.idCode %></span>
+      <span class="meta-sep">·</span>
+      <span>Born <%= summary.patient.birthDate %></span>
+      <span class="meta-sep">·</span>
+      <span><%= summary.folder ? 'Folder #' + summary.folder.id : 'Folder closed' %></span>
+    </div>
+  </div>
+</div>
+
+<section class="panel">
+  <div class="panel-header">
+    <h2>Intake &amp; Insurance Record</h2>
+  </div>
+  <dl class="detail-grid" style="margin-top: 0; border-top: none; padding-top: 0;">
+    <div class="detail-item">
+      <dt>Insurance Type</dt>
+      <dd><%= summary.patient.insurance.type === 'PRIVATE' ? 'Private Insurance' : 'National Insurance' %></dd>
+    </div>
+    <div class="detail-item">
+      <dt>Policy Code</dt>
+      <dd class="mono"><%= summary.patient.insurance.insuranceCode %></dd>
+    </div>
+    <div class="detail-item">
+      <dt>Provider</dt>
+      <dd><%= summary.patient.insurance.type === 'PRIVATE' ? summary.patient.insurance.companyName : 'National Health System' %></dd>
+    </div>
+    <div class="detail-item">
+      <dt>Assigned Oncologist</dt>
+      <dd><%= summary.folder ? summary.folder.oncologistName : 'Unassigned' %></dd>
+    </div>
+  </dl>
+</section>
+
+<section class="panel">
+  <div class="panel-header">
+    <h2>Prescription Summary</h2>
+    <span class="panel-meta tabular"><%= summary.prescriptions.length %> recorded</span>
+  </div>
+  <% if (summary.prescriptions.length === 0) { %>
+    <div class="empty-state"><strong>No prescriptions on file</strong>Prescriptions issued by the assigned doctor appear here for front-desk reference.</div>
+  <% } else { %>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Medicine</th>
+            <th>Dosage</th>
+            <th>Frequency</th>
+            <th>Duration</th>
+            <th>Prescribed By</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% summary.prescriptions.forEach(function(rx) { %>
+            <tr>
+              <td>
+                <div class="row-title"><%= rx.medicineName %></div>
+                <div class="row-sub"><%= rx.pharmCompany %></div>
+              </td>
+              <td class="mono"><%= rx.dosage %></td>
+              <td><%= rx.frequency %></td>
+              <td><%= rx.duration %></td>
+              <td><%= rx.prescribedByName %></td>
+              <td>
+                <span class="status-<%= rx.status.toLowerCase() %>"><%= formatEnumLabel(rx.status) %></span>
+              </td>
+            </tr>
+          <% }); %>
+        </tbody>
+      </table>
+    </div>
+  <% } %>
+</section>
+
+<%- include('partials/footer') %>

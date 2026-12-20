@@ -1,0 +1,180 @@
+<%- include('partials/header') %>
+
+<div class="page-header">
+  <div>
+    <h1><%= folder.patientName %></h1>
+    <div class="meta-line">
+      <span class="mono"><%= folder.patientIdCode %></span>
+      <span class="meta-sep">·</span>
+      <span>Folder #<%= folder.id %></span>
+      <span class="meta-sep">·</span>
+      <span>First visit <%= folder.firstVisitDate %></span>
+      <span class="meta-sep">·</span>
+      <span><%= folder.oncologistName %></span>
+    </div>
+  </div>
+</div>
+
+<section class="panel">
+  <div class="panel-header" style="margin-bottom: 0;">
+    <h2>Patient Overview</h2>
+  </div>
+  <dl class="detail-grid">
+    <div class="detail-item">
+      <dt>Date of Birth</dt>
+      <dd class="mono"><%= folder.patient ? folder.patient.birthDate : '—' %></dd>
+    </div>
+    <div class="detail-item">
+      <dt>Insurance</dt>
+      <dd>
+        <% if (folder.patient && folder.patient.insurance.type === 'PRIVATE') { %>
+          <%= folder.patient.insurance.companyName %>
+        <% } else { %>
+          National Insurance
+        <% } %>
+      </dd>
+    </div>
+    <div class="detail-item">
+      <dt>Policy Code</dt>
+      <dd class="mono"><%= folder.patient ? folder.patient.insurance.insuranceCode : '—' %></dd>
+    </div>
+    <div class="detail-item">
+      <dt>Active Prescriptions</dt>
+      <dd class="tabular"><%= folder.activePrescriptionCount %> active / <%= folder.prescriptionCount %> total</dd>
+    </div>
+  </dl>
+</section>
+
+<section class="panel">
+  <div class="panel-header">
+    <h2>Anamnesis &amp; Outside Diagnostic Tests</h2>
+    <span class="panel-meta">Editable clinical record</span>
+  </div>
+
+  <form method="POST" action="/doctor/folders/<%= folder.id %>/clinical">
+    <label for="anamnesisInformation">Clinical Anamnesis</label>
+    <textarea id="anamnesisInformation" name="anamnesisInformation" placeholder="Document diagnosis summary, history, and treatment response..."><%= folder.patientAnamnesis %></textarea>
+
+    <label for="outsideTestsRaw">Outside Test Catalogue Numbers</label>
+    <textarea
+      id="outsideTestsRaw"
+      name="outsideTestsRaw"
+      style="min-height: 64px;"
+      placeholder="LAB-CBC-104, IMG-CT-210, PATH-BIO-088"
+    ><%= folder.outsideTestsByCatalogueNumber.join(', ') %></textarea>
+    <p class="field-hint">Separate catalogue numbers with commas or new lines.</p>
+
+    <div class="no-print">
+      <button type="submit">Save Clinical Notes</button>
+    </div>
+  </form>
+</section>
+
+<section class="panel" id="prescriptions">
+  <div class="panel-header">
+    <h2>Prescriptions</h2>
+    <span class="panel-meta tabular"><%= prescriptions.length %> linked to this folder</span>
+  </div>
+
+  <% if (prescriptions.length === 0) { %>
+    <div class="empty-state"><strong>No prescriptions issued yet</strong>Use the form below to prescribe a medicine from the catalogue for this patient.</div>
+  <% } else { %>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Medicine</th>
+            <th>Dosage &amp; Schedule</th>
+            <th>Date</th>
+            <th>Status</th>
+            <th class="num no-print">Manage</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% prescriptions.forEach(function(rx) { %>
+            <tr>
+              <td>
+                <div class="row-title"><%= rx.medicineName %></div>
+                <div class="row-sub"><%= rx.pharmCompany %></div>
+                <% if (rx.notes) { %>
+                  <div class="row-sub" style="color: var(--text-secondary); max-width: 280px;"><%= rx.notes %></div>
+                <% } %>
+              </td>
+              <td>
+                <div class="mono"><%= rx.dosage %></div>
+                <div class="row-sub"><%= rx.frequency %> · <%= rx.duration %></div>
+              </td>
+              <td class="mono"><%= rx.prescribedAt %></td>
+              <td>
+                <span class="status-<%= rx.status.toLowerCase() %>"><%= formatEnumLabel(rx.status) %></span>
+              </td>
+              <td class="num no-print">
+                <div class="inline-actions" style="justify-content: flex-end;">
+                  <form method="POST" action="/doctor/prescriptions/<%= rx.id %>/status" class="inline-actions">
+                    <input type="hidden" name="returnTo" value="/doctor/folders/<%= folder.id %>#prescriptions" />
+                    <select name="status" aria-label="Prescription status" onchange="this.form.submit()">
+                      <% prescriptionStatuses.forEach(function(s) { %>
+                        <option value="<%= s %>" <%= rx.status === s ? 'selected' : '' %>><%= formatEnumLabel(s) %></option>
+                      <% }); %>
+                    </select>
+                  </form>
+                  <form method="POST" action="/doctor/prescriptions/<%= rx.id %>/delete">
+                    <input type="hidden" name="returnTo" value="/doctor/folders/<%= folder.id %>#prescriptions" />
+                    <button type="submit" class="danger-ghost">Remove</button>
+                  </form>
+                </div>
+              </td>
+            </tr>
+          <% }); %>
+        </tbody>
+      </table>
+    </div>
+  <% } %>
+</section>
+
+<section class="panel no-print">
+  <div class="panel-header">
+    <h2>Issue New Prescription</h2>
+    <span class="panel-meta"><a href="/doctor/medicines">Manage medicine catalogue</a></span>
+  </div>
+
+  <% if (medicines.length === 0) { %>
+    <div class="flash err">No medicines are in the catalogue yet. Add a medicine first in the <a href="/doctor/medicines">Medicine Catalogue</a>.</div>
+  <% } else { %>
+    <form method="POST" action="/doctor/folders/<%= folder.id %>/prescriptions">
+      <div class="form-row">
+        <div>
+          <label for="medicineId">Medicine</label>
+          <select id="medicineId" name="medicineId" required>
+            <option value="">Select medicine</option>
+            <% medicines.forEach(function(m) { %>
+              <option value="<%= m.id %>"><%= m.name %> · <%= m.pharmCompany %></option>
+            <% }); %>
+          </select>
+        </div>
+        <div>
+          <label for="dosage">Dosage</label>
+          <input id="dosage" name="dosage" type="text" placeholder="e.g. 175 mg/m2 IV or 8 mg oral" required />
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div>
+          <label for="frequency">Frequency</label>
+          <input id="frequency" name="frequency" type="text" placeholder="e.g. Every 21 days or Twice daily" required />
+        </div>
+        <div>
+          <label for="duration">Duration</label>
+          <input id="duration" name="duration" type="text" placeholder="e.g. 4 cycles or 14 days" required />
+        </div>
+      </div>
+
+      <label for="notes">Administration Notes (optional)</label>
+      <textarea id="notes" name="notes" style="min-height: 64px;" placeholder="Premedication, monitoring requirements, or special instructions..."></textarea>
+
+      <button type="submit">Issue Prescription</button>
+    </form>
+  <% } %>
+</section>
+
+<%- include('partials/footer') %>

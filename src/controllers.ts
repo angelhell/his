@@ -7,6 +7,8 @@ import {
   OncologistType,
   Patient,
   PatientFolder,
+  Prescription,
+  PrescriptionStatus,
   SafeOncologist,
   SafeSurgeon,
   SafeUser,
@@ -16,11 +18,33 @@ import {
   User,
   UserRole,
 } from './entities.js';
-import { medicineDao, patientDao, patientFolderDao, userDao } from './store.js';
+import {
+  medicineDao,
+  patientDao,
+  patientFolderDao,
+  prescriptionDao,
+  userDao,
+} from './store.js';
 
 export type ActionResult<T = void> =
   | { ok: true; message: string; data?: T }
   | { ok: false; error: string };
+
+export interface EnrichedPrescription extends Prescription {
+  medicineName: string;
+  pharmCompany: string;
+  prescribedByName: string;
+  patientName: string;
+  patientIdCode: string;
+}
+
+export interface EnrichedPatientFolder extends PatientFolder {
+  patient: Patient | null;
+  patientName: string;
+  oncologistName: string;
+  activePrescriptionCount: number;
+  prescriptionCount: number;
+}
 
 const SALT_ROUNDS = 10;
 
@@ -28,18 +52,69 @@ export function getEnumValues<T extends Record<string, string>>(e: T): string[] 
   return Object.values(e);
 }
 
+function enrichPrescription(rx: Prescription): EnrichedPrescription {
+  const medicine = medicineDao.findById(rx.medicineId);
+  const doctor = userDao.findById(rx.prescribedByDoctorId);
+  const folder = patientFolderDao.findById(rx.patientFolderId);
+  const patient = folder ? patientDao.getPatient(folder.patientIdCode) : null;
+  const doctorLabel =
+    doctor && 'name' in doctor && 'surname' in doctor
+      ? `Dr. ${(doctor as Oncologist | Surgeon).name} ${(doctor as Oncologist | Surgeon).surname}`
+      : doctor
+        ? doctor.username
+        : 'Unknown';
+
+  return {
+    ...rx,
+    medicineName: medicine ? medicine.name : `Medicine #${rx.medicineId}`,
+    pharmCompany: medicine ? medicine.pharmCompany : '—',
+    prescribedByName: doctorLabel,
+    patientName: patient ? `${patient.name} ${patient.surname}` : 'Unknown',
+    patientIdCode: patient ? patient.idCode : folder?.patientIdCode ?? '—',
+  };
+}
+
+function enrichFolder(folder: PatientFolder): EnrichedPatientFolder {
+  const patient = patientDao.getPatient(folder.patientIdCode);
+  const oncologist =
+    folder.specialistOncologistId !== null
+      ? userDao.findOncologistById(folder.specialistOncologistId)
+      : null;
+  const rxs = prescriptionDao.findByFolderId(folder.id);
+  return {
+    ...folder,
+    patient,
+    patientName: patient ? `${patient.name} ${patient.surname}` : folder.patientIdCode,
+    oncologistName: oncologist
+      ? `Dr. ${oncologist.name} ${oncologist.surname}`
+      : 'Unassigned',
+    activePrescriptionCount: rxs.filter((r) => r.status === PrescriptionStatus.ACTIVE).length,
+    prescriptionCount: rxs.length,
+  };
+}
+
 export const userController = {
   async register(
     username: string,
     password: string,
-    userRole: UserRole
+    userRole: UserRole,
+    options?: { allowAdmin?: boolean }
   ): Promise<ActionResult<SafeUser>> {
     const cleanUser = username.trim();
     if (!cleanUser || !password) {
       return { ok: false, error: 'Username and password are required.' };
     }
+    if (password.length < 6) {
+      return { ok: false, error: 'Password must be at least 6 characters.' };
+    }
     if (!getEnumValues(UserRole).includes(userRole)) {
       return { ok: false, error: 'Please choose a valid role.' };
+    }
+    if (userRole === UserRole.ROLE_ADMIN && !options?.allowAdmin) {
+      return {
+        ok: false,
+        error: 'Admin accounts can only be created by an existing administrator.',
+      };
     }
     if (userDao.findByUsername(cleanUser)) {
       return { ok: false, error: 'Username is already taken.' };
@@ -57,7 +132,7 @@ export const userController = {
     }
     return {
       ok: true,
-      message: 'New user has been created. You can now log in.',
+      message: 'Account created. You can now log in.',
       data: toSafeUser(user),
     };
   },
@@ -80,7 +155,7 @@ export const userController = {
       return { ok: false, error: 'Wrong username or password.' };
     }
     if (expectedRole && user.userRole !== expectedRole) {
-      return { ok: false, error: 'Wrong role for this portal.' };
+      return { ok: false, error: 'This account does not match the selected role.' };
     }
     return {
       ok: true,
@@ -91,6 +166,16 @@ export const userController = {
 };
 
 export const adminController = {
+  async createStaffAccount(params: {
+    username: string;
+    password: string;
+    userRole: UserRole;
+  }): Promise<ActionResult<SafeUser>> {
+    return userController.register(params.username, params.password, params.userRole, {
+      allowAdmin: true,
+    });
+  },
+
   async addNewOncologist(params: {
     username: string;
     password: string;
@@ -107,6 +192,9 @@ export const adminController = {
 
     if (!username || !params.password || !name || !surname || !profId) {
       return { ok: false, error: 'All oncologist fields are required.' };
+    }
+    if (params.password.length < 6) {
+      return { ok: false, error: 'Password must be at least 6 characters.' };
     }
     if (!getEnumValues(OncologistType).includes(params.oncologistType)) {
       return { ok: false, error: 'Invalid oncologist type.' };
@@ -136,7 +224,7 @@ export const adminController = {
       return { ok: false, error: 'Could not save oncologist.' };
     }
     const { passwordHash: _, ...safe } = oncologist;
-    return { ok: true, message: 'New Oncologist has been added.', data: safe };
+    return { ok: true, message: `Oncologist Dr. ${name} ${surname} added.`, data: safe };
   },
 
   async addNewSurgeon(params: {
@@ -154,6 +242,9 @@ export const adminController = {
 
     if (!username || !params.password || !name || !surname || !profId) {
       return { ok: false, error: 'All surgeon fields are required.' };
+    }
+    if (params.password.length < 6) {
+      return { ok: false, error: 'Password must be at least 6 characters.' };
     }
     if (!getEnumValues(SurgeonType).includes(params.surgeonType)) {
       return { ok: false, error: 'Invalid surgeon type.' };
@@ -179,7 +270,18 @@ export const adminController = {
       return { ok: false, error: 'Could not save surgeon.' };
     }
     const { passwordHash: _, ...safe } = surgeon;
-    return { ok: true, message: 'New Surgeon has been added.', data: safe };
+    return { ok: true, message: `Surgeon Dr. ${name} ${surname} added.`, data: safe };
+  },
+
+  listUsers(): Array<SafeUser & { displayName: string }> {
+    return userDao.listAll().map((u) => {
+      const safe = toSafeUser(u);
+      const displayName =
+        'name' in u && 'surname' in u
+          ? `Dr. ${(u as Oncologist | Surgeon).name} ${(u as Oncologist | Surgeon).surname}`
+          : u.username;
+      return { ...safe, displayName };
+    });
   },
 
   listSurgeons(): SafeSurgeon[] {
@@ -190,21 +292,8 @@ export const adminController = {
     return userDao.listOncologists().map(({ passwordHash: _, ...rest }) => rest);
   },
 
-  listPatientFolders(): Array<PatientFolder & { patientName: string; oncologistName: string }> {
-    return patientFolderDao.listAll().map((folder) => {
-      const patient = patientDao.getPatient(folder.patientIdCode);
-      const oncologist =
-        folder.specialistOncologistId !== null
-          ? userDao.findOncologistById(folder.specialistOncologistId)
-          : null;
-      return {
-        ...folder,
-        patientName: patient ? `${patient.name} ${patient.surname}` : folder.patientIdCode,
-        oncologistName: oncologist
-          ? `${oncologist.name} ${oncologist.surname} (#${oncologist.id})`
-          : 'Unassigned',
-      };
-    });
+  listPatientFolders(): EnrichedPatientFolder[] {
+    return patientFolderDao.listAll().map(enrichFolder);
   },
 
   deletePatientFolder(patientFolderId: number): ActionResult {
@@ -215,29 +304,55 @@ export const adminController = {
     if (!deleted) {
       return { ok: false, error: `Patient folder #${patientFolderId} was not found.` };
     }
-    return { ok: true, message: `Patient folder #${patientFolderId} deleted.` };
+    return { ok: true, message: `Patient folder #${patientFolderId} and linked prescriptions removed.` };
   },
 };
 
 export const receptionistController = {
-  listPatients(): Array<Patient & { folder: PatientFolder | null; oncologistName: string }> {
+  listPatients(): Array<
+    Patient & {
+      folder: EnrichedPatientFolder | null;
+      oncologistName: string;
+      activePrescriptionCount: number;
+    }
+  > {
     return patientDao.listPatients().map((patient) => {
-      const folder =
+      const rawFolder =
         patient.patientFolderId !== null ? patientFolderDao.findById(patient.patientFolderId) : null;
-      const oncologist =
-        folder && folder.specialistOncologistId !== null
-          ? userDao.findOncologistById(folder.specialistOncologistId)
-          : null;
+      const folder = rawFolder ? enrichFolder(rawFolder) : null;
       return {
         ...patient,
         folder,
-        oncologistName: oncologist ? `${oncologist.name} ${oncologist.surname} (#${oncologist.id})` : '—',
+        oncologistName: folder ? folder.oncologistName : '—',
+        activePrescriptionCount: folder ? folder.activePrescriptionCount : 0,
       };
     });
   },
 
+  getPatientSummary(idCode: string): {
+    patient: Patient;
+    folder: EnrichedPatientFolder | null;
+    prescriptions: EnrichedPrescription[];
+  } | null {
+    const patient = patientDao.getPatient(idCode);
+    if (!patient) return null;
+    const rawFolder =
+      patient.patientFolderId !== null ? patientFolderDao.findById(patient.patientFolderId) : null;
+    const folder = rawFolder ? enrichFolder(rawFolder) : null;
+    const prescriptions = rawFolder
+      ? prescriptionDao.findByFolderId(rawFolder.id).map(enrichPrescription)
+      : [];
+    return { patient, folder, prescriptions };
+  },
+
   listOncologists(): SafeOncologist[] {
     return adminController.listOncologists();
+  },
+
+  countActivePrescriptions(): number {
+    return prescriptionDao
+      .listAll()
+      .filter((rx) => rx.status === PrescriptionStatus.ACTIVE).length;
   },
 
   openNewPatientFolder(params: {
@@ -288,7 +403,6 @@ export const receptionistController = {
         error: 'Private insurance requires both an Insurance Code and a Company Name.',
       };
     } else {
-      // Mirrors NationalInsurance.setInsuranceCode(patientID, patientSurname)
       insurance = {
         type: 'NATIONAL',
         insuranceCode: surname + idCode,
@@ -316,7 +430,7 @@ export const receptionistController = {
 
     return {
       ok: true,
-      message: 'New patient has been added and patient folder has been created.',
+      message: `Patient folder #${folder.id} opened for ${name} ${surname}.`,
       data: { patient, folder },
     };
   },
@@ -329,34 +443,66 @@ export const doctorController = {
     if (!cleanName || !cleanCompany) {
       return { ok: false, error: 'Medicine name and pharmaceutical company are required.' };
     }
+    const existing = medicineDao
+      .listMedicines()
+      .find(
+        (m) =>
+          m.name.toLowerCase() === cleanName.toLowerCase() &&
+          m.pharmCompany.toLowerCase() === cleanCompany.toLowerCase()
+      );
+    if (existing) {
+      return { ok: false, error: `${cleanName} from ${cleanCompany} is already in the catalogue.` };
+    }
     const medicine = medicineDao.save({ name: cleanName, pharmCompany: cleanCompany });
-    return { ok: true, message: `${medicine.name} has been added to the catalogue.`, data: medicine };
+    return {
+      ok: true,
+      message: `${medicine.name} has been added to the catalogue.`,
+      data: medicine,
+    };
   },
 
   listMedicines(): Medicine[] {
     return medicineDao.listMedicines();
   },
 
-  listPatientFoldersByOncologist(
-    doctorUserId: number
-  ): Array<PatientFolder & { patient: Patient | null }> {
-    return patientFolderDao.findPatientFoldersByOncologist(doctorUserId).map((folder) => ({
-      ...folder,
-      patient: patientDao.getPatient(folder.patientIdCode),
-    }));
+  listPatientFoldersByOncologist(doctorUserId: number): EnrichedPatientFolder[] {
+    return patientFolderDao.findPatientFoldersByOncologist(doctorUserId).map(enrichFolder);
+  },
+
+  getPatientFolderDetail(
+    doctorUserId: number,
+    folderId: number
+  ): { folder: EnrichedPatientFolder; prescriptions: EnrichedPrescription[] } | null {
+    const raw = patientFolderDao.findById(folderId);
+    if (!raw || raw.specialistOncologistId !== doctorUserId) return null;
+    const prescriptions = prescriptionDao
+      .findByFolderId(raw.id)
+      .map(enrichPrescription)
+      .sort((a, b) => b.id - a.id);
+    return {
+      folder: enrichFolder(raw),
+      prescriptions,
+    };
+  },
+
+  listPrescriptionsForDoctor(doctorUserId: number): EnrichedPrescription[] {
+    const folderIds = new Set(
+      patientFolderDao.findPatientFoldersByOncologist(doctorUserId).map((f) => f.id)
+    );
+    return prescriptionDao
+      .listAll()
+      .filter((rx) => folderIds.has(rx.patientFolderId) || rx.prescribedByDoctorId === doctorUserId)
+      .map(enrichPrescription)
+      .sort((a, b) => b.id - a.id);
   },
 
   addTestsAndAnamnesisToPatientFolder(params: {
     doctorUserId: number;
-    patientIdCode: string;
+    folderId: number;
     anamnesisInformation: string;
     outsideTestsRaw: string;
   }): ActionResult<PatientFolder> {
-    const patient = patientDao.getPatient(params.patientIdCode.trim());
-    if (!patient || patient.patientFolderId === null) {
-      return { ok: false, error: 'Patient folder not found.' };
-    }
-    const folder = patientFolderDao.findById(patient.patientFolderId);
+    const folder = patientFolderDao.findById(params.folderId);
     if (!folder) {
       return { ok: false, error: 'Patient folder not found.' };
     }
@@ -373,6 +519,101 @@ export const doctorController = {
       patientAnamnesis: params.anamnesisInformation.trim(),
       outsideTestsByCatalogueNumber: outsideTests,
     });
-    return { ok: true, message: 'Tests and anamnesis added successfully.', data: updated };
+    return { ok: true, message: 'Clinical notes and outside tests saved.', data: updated };
+  },
+
+  createPrescription(params: {
+    doctorUserId: number;
+    folderId: number;
+    medicineId: number;
+    dosage: string;
+    frequency: string;
+    duration: string;
+    notes: string;
+    prescribedAt?: string;
+    status?: PrescriptionStatus;
+  }): ActionResult<Prescription> {
+    const folder = patientFolderDao.findById(params.folderId);
+    if (!folder) {
+      return { ok: false, error: 'Patient folder not found.' };
+    }
+    if (folder.specialistOncologistId !== params.doctorUserId) {
+      return { ok: false, error: 'You can only prescribe for your assigned patient folders.' };
+    }
+    const medicine = medicineDao.findById(params.medicineId);
+    if (!medicine) {
+      return { ok: false, error: 'Please select a valid medicine from the catalogue.' };
+    }
+    const dosage = params.dosage.trim();
+    const frequency = params.frequency.trim();
+    const duration = params.duration.trim();
+    if (!dosage || !frequency || !duration) {
+      return { ok: false, error: 'Dosage, frequency, and duration are required.' };
+    }
+    const status =
+      params.status && getEnumValues(PrescriptionStatus).includes(params.status)
+        ? params.status
+        : PrescriptionStatus.ACTIVE;
+
+    const prescribedAt = params.prescribedAt?.trim() || new Date().toISOString().slice(0, 10);
+    const rx = prescriptionDao.save({
+      patientFolderId: folder.id,
+      medicineId: medicine.id,
+      prescribedByDoctorId: params.doctorUserId,
+      dosage,
+      frequency,
+      duration,
+      notes: params.notes.trim(),
+      status,
+      prescribedAt,
+    });
+    return {
+      ok: true,
+      message: `Prescribed ${medicine.name} (${dosage}) to folder #${folder.id}.`,
+      data: rx,
+    };
+  },
+
+  updatePrescriptionStatus(params: {
+    doctorUserId: number;
+    prescriptionId: number;
+    status: PrescriptionStatus;
+  }): ActionResult<Prescription> {
+    const rx = prescriptionDao.findById(params.prescriptionId);
+    if (!rx) {
+      return { ok: false, error: 'Prescription not found.' };
+    }
+    const folder = patientFolderDao.findById(rx.patientFolderId);
+    if (!folder || folder.specialistOncologistId !== params.doctorUserId) {
+      return { ok: false, error: 'You are not authorized to update this prescription.' };
+    }
+    if (!getEnumValues(PrescriptionStatus).includes(params.status)) {
+      return { ok: false, error: 'Invalid prescription status.' };
+    }
+    const updated = prescriptionDao.save({
+      ...rx,
+      status: params.status,
+    });
+    return {
+      ok: true,
+      message: `Prescription #${rx.id} marked as ${params.status.toLowerCase()}.`,
+      data: updated,
+    };
+  },
+
+  deletePrescription(params: {
+    doctorUserId: number;
+    prescriptionId: number;
+  }): ActionResult {
+    const rx = prescriptionDao.findById(params.prescriptionId);
+    if (!rx) {
+      return { ok: false, error: 'Prescription not found.' };
+    }
+    const folder = patientFolderDao.findById(rx.patientFolderId);
+    if (!folder || folder.specialistOncologistId !== params.doctorUserId) {
+      return { ok: false, error: 'You are not authorized to remove this prescription.' };
+    }
+    prescriptionDao.delete(rx.id);
+    return { ok: true, message: `Prescription #${rx.id} removed.` };
   },
 };

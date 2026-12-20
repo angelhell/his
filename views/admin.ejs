@@ -1,177 +1,335 @@
 <%- include('partials/header') %>
 
-<h1>Admin Console</h1>
-<p class="muted">Add and list oncologists and surgeons, and delete patient folders.</p>
-
-<div class="grid">
-  <section class="card">
-    <h2>Add New Oncologist</h2>
-    <form method="POST" action="/admin/oncologists">
-      <label for="onc-name">Name</label>
-      <input id="onc-name" name="name" type="text" required />
-
-      <label for="onc-surname">Surname</label>
-      <input id="onc-surname" name="surname" type="text" required />
-
-      <label for="onc-username">Username</label>
-      <input id="onc-username" name="username" type="text" required />
-
-      <label for="onc-password">Password</label>
-      <input id="onc-password" name="password" type="password" required />
-
-      <label for="onc-profId">Professional ID</label>
-      <input id="onc-profId" name="profId" type="text" required />
-
-      <label for="onc-type">Oncologist Type</label>
-      <select id="onc-type" name="oncologistType" required>
-        <% oncologistTypes.forEach(function(t) { %>
-          <option value="<%= t %>"><%= t %></option>
-        <% }); %>
-      </select>
-
-      <label for="onc-level">Level of Career</label>
-      <select id="onc-level" name="levelOfCareer" required>
-        <% levelsOfCareer.forEach(function(l) { %>
-          <option value="<%= l %>"><%= l %></option>
-        <% }); %>
-      </select>
-
-      <button type="submit">Add Oncologist</button>
-    </form>
-  </section>
-
-  <section class="card">
-    <h2>Add New Surgeon</h2>
-    <form method="POST" action="/admin/surgeons">
-      <label for="sur-name">Name</label>
-      <input id="sur-name" name="name" type="text" required />
-
-      <label for="sur-surname">Surname</label>
-      <input id="sur-surname" name="surname" type="text" required />
-
-      <label for="sur-username">Username</label>
-      <input id="sur-username" name="username" type="text" required />
-
-      <label for="sur-password">Password</label>
-      <input id="sur-password" name="password" type="password" required />
-
-      <label for="sur-profId">Professional ID</label>
-      <input id="sur-profId" name="profId" type="text" required />
-
-      <label for="sur-type">Surgeon Type</label>
-      <select id="sur-type" name="surgeonType" required>
-        <% surgeonTypes.forEach(function(t) { %>
-          <option value="<%= t %>"><%= t %></option>
-        <% }); %>
-      </select>
-
-      <button type="submit">Add Surgeon</button>
-    </form>
-  </section>
+<div class="page-header">
+  <div>
+    <h1>Admin Console</h1>
+    <p class="page-subtitle">Manage medical specialists, oversee patient folders, and control staff and administrator access.</p>
+  </div>
 </div>
 
-<section class="card">
-  <h2>Oncologists (<%= oncologists.length %>)</h2>
-  <% if (oncologists.length === 0) { %>
-    <p class="empty">No oncologists registered yet.</p>
-  <% } else { %>
-    <div class="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>ID</th>
-            <th>Name</th>
-            <th>Username</th>
-            <th>Prof ID</th>
-            <th>Type</th>
-            <th>Level of Career</th>
-          </tr>
-        </thead>
-        <tbody>
-          <% oncologists.forEach(function(o) { %>
-            <tr>
-              <td class="mono"><%= o.id %></td>
-              <td><%= o.name %> <%= o.surname %></td>
-              <td class="mono"><%= o.username %></td>
-              <td class="mono"><%= o.profId %></td>
-              <td><%= o.oncologistType %></td>
-              <td><%= o.levelOfCareer %></td>
-            </tr>
-          <% }); %>
-        </tbody>
-      </table>
-    </div>
-  <% } %>
+<section class="kpi-strip" aria-label="Hospital summary">
+  <div class="kpi-cell">
+    <p class="kpi-label">Oncologists</p>
+    <p class="kpi-value"><%= oncologists.length %></p>
+    <p class="kpi-note">Eligible for folder assignment</p>
+  </div>
+  <div class="kpi-cell">
+    <p class="kpi-label">Surgeons</p>
+    <p class="kpi-value"><%= surgeons.length %></p>
+    <p class="kpi-note">Active surgical roster</p>
+  </div>
+  <div class="kpi-cell">
+    <p class="kpi-label">Patient Folders</p>
+    <p class="kpi-value"><%= patientFolders.length %></p>
+    <p class="kpi-note">Across all assigned doctors</p>
+  </div>
+  <div class="kpi-cell">
+    <p class="kpi-label">Total Accounts</p>
+    <p class="kpi-value"><%= users.length %></p>
+    <p class="kpi-note"><%= users.filter(function(u){ return u.userRole === 'ROLE_ADMIN'; }).length %> administrator(s)</p>
+  </div>
 </section>
 
-<section class="card">
-  <h2>Surgeons (<%= surgeons.length %>)</h2>
-  <% if (surgeons.length === 0) { %>
-    <p class="empty">No surgeons registered yet.</p>
-  <% } else { %>
-    <div class="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>ID</th>
-            <th>Name</th>
-            <th>Username</th>
-            <th>Prof ID</th>
-            <th>Surgeon Type</th>
-          </tr>
-        </thead>
-        <tbody>
-          <% surgeons.forEach(function(s) { %>
-            <tr>
-              <td class="mono"><%= s.id %></td>
-              <td><%= s.name %> <%= s.surname %></td>
-              <td class="mono"><%= s.username %></td>
-              <td class="mono"><%= s.profId %></td>
-              <td><%= s.surgeonType %></td>
-            </tr>
-          <% }); %>
-        </tbody>
-      </table>
-    </div>
-  <% } %>
-</section>
+<nav class="tab-bar" aria-label="Admin sections">
+  <a href="/admin?tab=specialists" class="<%= activeTab === 'specialists' ? 'active' : '' %>">Specialists</a>
+  <a href="/admin?tab=folders" class="<%= activeTab === 'folders' ? 'active' : '' %>">Patient Folders</a>
+  <a href="/admin?tab=staff" class="<%= activeTab === 'staff' ? 'active' : '' %>">Staff &amp; Access</a>
+</nav>
 
-<section class="card">
-  <h2>Patient Folders (<%= patientFolders.length %>)</h2>
-  <% if (patientFolders.length === 0) { %>
-    <p class="empty">No patient folders exist yet.</p>
-  <% } else { %>
-    <div class="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>Folder ID</th>
-            <th>Patient</th>
-            <th>Patient ID Code</th>
-            <th>First Visit</th>
-            <th>Assigned Oncologist</th>
-            <th>Action</th>
-          </tr>
-        </thead>
-        <tbody>
-          <% patientFolders.forEach(function(f) { %>
-            <tr>
-              <td class="mono"><%= f.id %></td>
-              <td><%= f.patientName %></td>
-              <td class="mono"><%= f.patientIdCode %></td>
-              <td><%= f.firstVisitDate %></td>
-              <td><%= f.oncologistName %></td>
-              <td>
-                <form method="POST" action="/admin/patient-folders/<%= f.id %>/delete" style="margin:0;">
-                  <button type="submit" class="danger">Delete Folder</button>
-                </form>
-              </td>
-            </tr>
-          <% }); %>
-        </tbody>
-      </table>
+<% if (activeTab === 'specialists') { %>
+  <div class="grid-2">
+    <section class="panel">
+      <div class="panel-header">
+        <h2>Add Oncologist</h2>
+        <span class="panel-meta">Receives patient folders</span>
+      </div>
+      <form method="POST" action="/admin/oncologists">
+        <div class="form-row">
+          <div>
+            <label for="onc-name">First Name</label>
+            <input id="onc-name" name="name" type="text" required />
+          </div>
+          <div>
+            <label for="onc-surname">Surname</label>
+            <input id="onc-surname" name="surname" type="text" required />
+          </div>
+        </div>
+        <div class="form-row">
+          <div>
+            <label for="onc-username">Username</label>
+            <input id="onc-username" name="username" type="text" required />
+          </div>
+          <div>
+            <label for="onc-password">Initial Password</label>
+            <input id="onc-password" name="password" type="password" minlength="6" required />
+          </div>
+        </div>
+        <div class="form-row-3">
+          <div>
+            <label for="onc-profId">Professional ID</label>
+            <input id="onc-profId" name="profId" type="text" placeholder="ONC-103" required />
+          </div>
+          <div>
+            <label for="onc-type">Specialty</label>
+            <select id="onc-type" name="oncologistType" required>
+              <% oncologistTypes.forEach(function(t) { %>
+                <option value="<%= t %>"><%= formatEnumLabel(t) %></option>
+              <% }); %>
+            </select>
+          </div>
+          <div>
+            <label for="onc-level">Career Level</label>
+            <select id="onc-level" name="levelOfCareer" required>
+              <% levelsOfCareer.forEach(function(l) { %>
+                <option value="<%= l %>"><%= formatEnumLabel(l) %></option>
+              <% }); %>
+            </select>
+          </div>
+        </div>
+        <button type="submit">Add Oncologist</button>
+      </form>
+    </section>
+
+    <section class="panel">
+      <div class="panel-header">
+        <h2>Add Surgeon</h2>
+        <span class="panel-meta">Surgical roster</span>
+      </div>
+      <form method="POST" action="/admin/surgeons">
+        <div class="form-row">
+          <div>
+            <label for="sur-name">First Name</label>
+            <input id="sur-name" name="name" type="text" required />
+          </div>
+          <div>
+            <label for="sur-surname">Surname</label>
+            <input id="sur-surname" name="surname" type="text" required />
+          </div>
+        </div>
+        <div class="form-row">
+          <div>
+            <label for="sur-username">Username</label>
+            <input id="sur-username" name="username" type="text" required />
+          </div>
+          <div>
+            <label for="sur-password">Initial Password</label>
+            <input id="sur-password" name="password" type="password" minlength="6" required />
+          </div>
+        </div>
+        <div class="form-row">
+          <div>
+            <label for="sur-profId">Professional ID</label>
+            <input id="sur-profId" name="profId" type="text" placeholder="SUR-203" required />
+          </div>
+          <div>
+            <label for="sur-type">Surgical Specialty</label>
+            <select id="sur-type" name="surgeonType" required>
+              <% surgeonTypes.forEach(function(t) { %>
+                <option value="<%= t %>"><%= formatEnumLabel(t) %></option>
+              <% }); %>
+            </select>
+          </div>
+        </div>
+        <button type="submit">Add Surgeon</button>
+      </form>
+    </section>
+  </div>
+
+  <section class="panel">
+    <div class="panel-header">
+      <h2>Oncologists</h2>
+      <span class="panel-meta tabular"><%= oncologists.length %> total</span>
     </div>
-  <% } %>
-</section>
+    <% if (oncologists.length === 0) { %>
+      <div class="empty-state"><strong>No oncologists yet</strong>Add an oncologist above so Receptionists can assign patient folders.</div>
+    <% } else { %>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Prof ID</th>
+              <th>Specialist</th>
+              <th>Username</th>
+              <th>Specialty</th>
+              <th>Level</th>
+            </tr>
+          </thead>
+          <tbody>
+            <% oncologists.forEach(function(o) { %>
+              <tr>
+                <td class="mono"><%= o.profId %></td>
+                <td class="row-title">Dr. <%= o.name %> <%= o.surname %></td>
+                <td class="mono"><%= o.username %></td>
+                <td><%= formatEnumLabel(o.oncologistType) %></td>
+                <td><%= formatEnumLabel(o.levelOfCareer) %></td>
+              </tr>
+            <% }); %>
+          </tbody>
+        </table>
+      </div>
+    <% } %>
+  </section>
+
+  <section class="panel">
+    <div class="panel-header">
+      <h2>Surgeons</h2>
+      <span class="panel-meta tabular"><%= surgeons.length %> total</span>
+    </div>
+    <% if (surgeons.length === 0) { %>
+      <div class="empty-state"><strong>No surgeons yet</strong>Add a surgeon using the form above.</div>
+    <% } else { %>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Prof ID</th>
+              <th>Specialist</th>
+              <th>Username</th>
+              <th>Specialty</th>
+            </tr>
+          </thead>
+          <tbody>
+            <% surgeons.forEach(function(s) { %>
+              <tr>
+                <td class="mono"><%= s.profId %></td>
+                <td class="row-title">Dr. <%= s.name %> <%= s.surname %></td>
+                <td class="mono"><%= s.username %></td>
+                <td><%= formatEnumLabel(s.surgeonType) %></td>
+              </tr>
+            <% }); %>
+          </tbody>
+        </table>
+      </div>
+    <% } %>
+  </section>
+<% } else if (activeTab === 'folders') { %>
+  <section class="panel">
+    <div class="panel-header">
+      <h2>All Patient Folders</h2>
+      <span class="panel-meta tabular"><%= patientFolders.length %> active</span>
+    </div>
+    <% if (patientFolders.length === 0) { %>
+      <div class="empty-state"><strong>No patient folders</strong>Receptionists create patient folders during intake.</div>
+    <% } else { %>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Folder</th>
+              <th>Patient</th>
+              <th>First Visit</th>
+              <th>Assigned Oncologist</th>
+              <th class="num">Prescriptions</th>
+              <th class="num">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            <% patientFolders.forEach(function(f) { %>
+              <tr>
+                <td class="mono">#<%= f.id %></td>
+                <td>
+                  <div class="row-title"><%= f.patientName %></div>
+                  <div class="row-sub mono"><%= f.patientIdCode %></div>
+                </td>
+                <td class="mono"><%= f.firstVisitDate %></td>
+                <td><%= f.oncologistName %></td>
+                <td class="num"><%= f.activePrescriptionCount %> active / <%= f.prescriptionCount %> total</td>
+                <td class="num">
+                  <div class="inline-actions" style="justify-content: flex-end;">
+                    <button
+                      type="button"
+                      class="danger-ghost"
+                      onclick="confirmFolderDelete(this, '<%= f.id %>')"
+                    >Delete</button>
+                    <form
+                      id="delete-folder-<%= f.id %>"
+                      method="POST"
+                      action="/admin/patient-folders/<%= f.id %>/delete"
+                      class="hidden inline-actions"
+                    >
+                      <button type="submit" class="danger-ghost" style="background: var(--err-bg);">Confirm Delete</button>
+                      <button type="button" class="secondary btn-compact" onclick="cancelFolderDelete('<%= f.id %>')">Cancel</button>
+                    </form>
+                  </div>
+                </td>
+              </tr>
+            <% }); %>
+          </tbody>
+        </table>
+      </div>
+    <% } %>
+  </section>
+
+  <script>
+    function confirmFolderDelete(triggerBtn, id) {
+      triggerBtn.classList.add('hidden');
+      document.getElementById('delete-folder-' + id).classList.remove('hidden');
+    }
+    function cancelFolderDelete(id) {
+      var form = document.getElementById('delete-folder-' + id);
+      form.classList.add('hidden');
+      form.previousElementSibling.classList.remove('hidden');
+    }
+  </script>
+<% } else { %>
+  <div class="grid-main-side">
+    <section class="panel">
+      <div class="panel-header">
+        <h2>Staff &amp; Administrator Directory</h2>
+        <span class="panel-meta tabular"><%= users.length %> accounts</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Account</th>
+              <th>Username</th>
+              <th>Role</th>
+            </tr>
+          </thead>
+          <tbody>
+            <% users.forEach(function(u) { %>
+              <tr>
+                <td class="mono">#<%= u.id %></td>
+                <td class="row-title"><%= u.displayName %></td>
+                <td class="mono"><%= u.username %></td>
+                <td>
+                  <%= formatEnumLabel(u.userRole) %><% if (u.doctorKind) { %> <span class="meta-sep">·</span> <span style="color: var(--text-muted);"><%= formatEnumLabel(u.doctorKind) %></span><% } %>
+                </td>
+              </tr>
+            <% }); %>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-header">
+        <h2>Create Staff or Admin Account</h2>
+        <span class="panel-meta">Admin only</span>
+      </div>
+      <p class="field-hint" style="margin-top: 0; margin-bottom: 12px;">
+        Public registration blocks Administrator accounts. Use this form to provision new Admins, Receptionists, or basic Doctor logins.
+      </p>
+      <form method="POST" action="/admin/staff">
+        <label for="staff-username">Username</label>
+        <input id="staff-username" name="username" type="text" required />
+
+        <label for="staff-password">Initial Password</label>
+        <input id="staff-password" name="password" type="password" minlength="6" required />
+
+        <label for="staff-role">Role</label>
+        <select id="staff-role" name="userRole" required>
+          <% allRoles.forEach(function(r) { %>
+            <option value="<%= r %>"><%= formatEnumLabel(r) %></option>
+          <% }); %>
+        </select>
+
+        <button type="submit" style="width: 100%;">Create Account</button>
+      </form>
+    </section>
+  </div>
+<% } %>
 
 <%- include('partials/footer') %>

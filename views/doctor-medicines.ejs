@@ -1,0 +1,84 @@
+<%- include('partials/header') %>
+
+<div class="page-header">
+  <div>
+    <h1>Medicine Catalogue</h1>
+    <p class="page-subtitle">Maintain approved oncology and supportive care medicines available for prescribing.</p>
+  </div>
+</div>
+
+<div class="grid-main-side">
+  <section class="panel">
+    <div class="panel-header">
+      <h2>Available Medicines</h2>
+      <span class="panel-meta tabular" id="med-count"><%= medicines.length %> shown</span>
+    </div>
+
+    <% if (medicines.length === 0) { %>
+      <div class="empty-state"><strong>Catalogue is empty</strong>Add a medicine using the form to make it available for prescriptions.</div>
+    <% } else { %>
+      <div class="toolbar">
+        <input
+          type="search"
+          id="med-search"
+          class="search-input"
+          placeholder="Search medicine or company..."
+          oninput="filterMedicines()"
+          aria-label="Search medicines"
+        />
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Medicine Name</th>
+              <th>Pharmaceutical Company</th>
+            </tr>
+          </thead>
+          <tbody id="med-tbody">
+            <% medicines.forEach(function(m) { %>
+              <tr data-search="<%= (m.name + ' ' + m.pharmCompany).toLowerCase() %>">
+                <td class="mono">#<%= m.id %></td>
+                <td class="row-title"><%= m.name %></td>
+                <td><%= m.pharmCompany %></td>
+              </tr>
+            <% }); %>
+          </tbody>
+        </table>
+      </div>
+    <% } %>
+  </section>
+
+  <section class="panel">
+    <div class="panel-header">
+      <h2>Add Medicine</h2>
+    </div>
+    <form method="POST" action="/doctor/medicines">
+      <label for="med-name">Medicine Name</label>
+      <input id="med-name" name="name" type="text" placeholder="e.g. Docetaxel" required />
+
+      <label for="med-company">Pharmaceutical Company</label>
+      <input id="med-company" name="pharmCompany" type="text" placeholder="e.g. Sanofi" required />
+
+      <button type="submit" style="width: 100%;">Add to Catalogue</button>
+    </form>
+  </section>
+</div>
+
+<script>
+  function filterMedicines() {
+    var query = (document.getElementById('med-search').value || '').trim().toLowerCase();
+    var rows = document.querySelectorAll('#med-tbody tr');
+    var shown = 0;
+    for (var i = 0; i < rows.length; i++) {
+      var visible = !query || rows[i].dataset.search.indexOf(query) !== -1;
+      rows[i].classList.toggle('hidden', !visible);
+      if (visible) shown++;
+    }
+    var countEl = document.getElementById('med-count');
+    if (countEl) countEl.textContent = shown + ' shown';
+  }
+</script>
+
+<%- include('partials/footer') %>

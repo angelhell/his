@@ -1,28 +1,104 @@
 <%- include('partials/header') %>
 
-<div class="card" style="max-width: 460px; margin: 24px auto;">
-  <h1>Hospital Information System</h1>
-  <p class="muted">Sign in to the Admin, Receptionist, or Doctor workspace. In-memory storage is active for this session.</p>
+<div class="auth-shell">
+  <section class="auth-intro">
+    <h1>Clinical records and patient workflows in one workspace</h1>
+    <p class="lead">
+      Coordinate specialist assignments, patient intake, clinical anamnesis, outside diagnostic tests, and medicine prescriptions across Admin, Receptionist, and Doctor teams.
+    </p>
 
-  <form method="POST" action="/login">
-    <label for="username">Username</label>
-    <input id="username" name="username" type="text" required autocomplete="username" />
+    <ul class="workflow-list">
+      <li>
+        <strong>Administration</strong>
+        <span>Register oncologists and surgeons, manage staff and administrator access, and oversee active patient folders.</span>
+      </li>
+      <li>
+        <strong>Front Desk</strong>
+        <span>Open new patient folders with National or Private insurance and assign specialists at intake.</span>
+      </li>
+      <li>
+        <strong>Clinical Team</strong>
+        <span>Document anamnesis notes, log outside test catalogue numbers, issue prescriptions linked to folders, and maintain the medicine catalogue.</span>
+      </li>
+    </ul>
+  </section>
 
-    <label for="password">Password</label>
-    <input id="password" name="password" type="password" required autocomplete="current-password" />
+  <section>
+    <div class="panel">
+      <div class="panel-header" style="margin-bottom: 12px;">
+        <h2>Sign In</h2>
+        <span class="panel-meta">In-memory sample workspace</span>
+      </div>
 
-    <label for="role">Role (optional)</label>
-    <select id="role" name="role">
-      <option value="">Auto-detect from account</option>
-      <% roles.forEach(function(r) { %>
-        <option value="<%= r %>"><%= r.replace('ROLE_', '') %></option>
-      <% }); %>
-    </select>
+      <form method="POST" action="/login">
+        <label for="username">Username</label>
+        <input id="username" name="username" type="text" required autocomplete="username" placeholder="Enter your username" />
 
-    <button type="submit">Log In</button>
-  </form>
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" required autocomplete="current-password" placeholder="Enter your password" />
 
-  <p class="note">No account yet? <a href="/register">Register a new user</a> (Admin, Receptionist, or Doctor).</p>
+        <label for="role">Workspace Role (optional)</label>
+        <select id="role" name="role">
+          <option value="">Auto-detect from account</option>
+          <% roles.forEach(function(r) { %>
+            <option value="<%= r %>"><%= formatEnumLabel(r) %></option>
+          <% }); %>
+        </select>
+
+        <button type="submit" style="width: 100%;">Sign In</button>
+      </form>
+
+      <p class="field-hint" style="margin-top: 14px;">
+        Need a Receptionist or Doctor account? <a href="/register">Register here</a>. Administrator accounts are created by an existing Admin.
+      </p>
+    </div>
+
+    <div class="panel">
+      <div class="panel-header" style="margin-bottom: 10px;">
+        <h2>Demo Accounts</h2>
+        <span class="panel-meta">Pre-loaded sample data</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Role</th>
+              <th>Username</th>
+              <th>Password</th>
+              <th class="num"></th>
+            </tr>
+          </thead>
+          <tbody>
+            <% demoAccounts.forEach(function(acc) { %>
+              <tr>
+                <td><%= acc.roleLabel %></td>
+                <td class="mono"><%= acc.username %></td>
+                <td class="mono"><%= acc.password %></td>
+                <td class="num">
+                  <button
+                    type="button"
+                    class="secondary btn-compact"
+                    data-username="<%= acc.username %>"
+                    data-password="<%= acc.password %>"
+                    data-role="<%= acc.role %>"
+                    onclick="fillDemo(this)"
+                  >Fill</button>
+                </td>
+              </tr>
+            <% }); %>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
 </div>
+
+<script>
+  function fillDemo(btn) {
+    document.getElementById('username').value = btn.dataset.username;
+    document.getElementById('password').value = btn.dataset.password;
+    document.getElementById('role').value = btn.dataset.role;
+  }
+</script>
 
 <%- include('partials/footer') %>

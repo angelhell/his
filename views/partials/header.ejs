@@ -4,127 +4,118 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title><%= title %></title>
-  <meta name="description" content="Hospital Information System with Admin, Receptionist, and Doctor role workflows for managing specialists, patients, folders, tests, and medicines." />
-  <meta property="og:title" content="HospitalApp (HIS)" />
-  <meta property="og:description" content="Hospital Information System with Admin, Receptionist, and Doctor role workflows for managing specialists, patients, folders, tests, and medicines." />
-  <style>
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: #f5f7f9;
-      color: #1f2933;
-      line-height: 1.5;
-    }
-    header {
-      background: #102a43;
-      color: #fff;
-      padding: 12px 24px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      flex-wrap: wrap;
-      gap: 12px;
-    }
-    header a.brand {
-      color: #fff;
-      text-decoration: none;
-      font-weight: 600;
-      font-size: 16px;
-    }
-    nav { display: flex; align-items: center; gap: 12px; font-size: 14px; }
-    nav a { color: #d9e2ec; text-decoration: none; }
-    nav a:hover { color: #fff; text-decoration: underline; }
-    main { max-width: 1020px; margin: 24px auto; padding: 0 16px 40px; }
-    h1 { font-size: 22px; margin: 0 0 8px; }
-    h2 { font-size: 17px; margin: 0 0 12px; }
-    p.muted { color: #52606d; margin: 0 0 16px; font-size: 14px; }
-    .card {
-      background: #fff;
-      border: 1px solid #d9e2ec;
-      border-radius: 6px;
-      padding: 20px;
-      margin-bottom: 20px;
-    }
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-      gap: 20px;
-    }
-    .flash {
-      padding: 10px 14px;
-      border-radius: 4px;
-      margin-bottom: 16px;
-      font-size: 14px;
-      border: 1px solid transparent;
-    }
-    .flash.ok { background: #e3f9e5; border-color: #a3d9a5; color: #1f5f2b; }
-    .flash.err { background: #ffe3e3; border-color: #f29b9b; color: #780a0a; }
-    label { display: block; font-size: 13px; font-weight: 600; margin: 10px 0 4px; }
-    input, select, textarea {
-      width: 100%;
-      padding: 8px 10px;
-      border: 1px solid #bcccdc;
-      border-radius: 4px;
-      font-size: 14px;
-      font-family: inherit;
-    }
-    textarea { min-height: 72px; resize: vertical; }
-    button {
-      margin-top: 12px;
-      padding: 8px 14px;
-      background: #243b53;
-      color: #fff;
-      border: none;
-      border-radius: 4px;
-      font-size: 14px;
-      cursor: pointer;
-    }
-    button:hover { background: #102a43; }
-    button.danger { background: #9b1c1c; margin-top: 0; padding: 5px 10px; font-size: 13px; }
-    button.danger:hover { background: #7f1d1d; }
-    button.link-btn {
-      background: transparent;
-      border: 1px solid #829ab1;
-      color: #fff;
-      margin-top: 0;
-      padding: 4px 10px;
-      font-size: 13px;
-    }
-    table { width: 100%; border-collapse: collapse; font-size: 14px; }
-    th, td {
-      text-align: left;
-      padding: 8px 10px;
-      border-bottom: 1px solid #e4e7eb;
-      vertical-align: top;
-    }
-    th { font-size: 12px; text-transform: uppercase; color: #52606d; background: #f0f4f8; }
-    .empty { color: #627d98; font-size: 14px; margin: 0; }
-    .note { font-size: 13px; color: #52606d; margin-top: 8px; }
-    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
-    .table-wrap { overflow-x: auto; }
-    .hidden { display: none; }
-  </style>
+  <meta name="description" content="Hospital Information System with Admin, Receptionist, and Doctor role workflows for managing specialists, patients, folders, tests, medicines, and prescriptions." />
+  <meta property="og:title" content="HospitalApp" />
+  <meta property="og:description" content="Hospital Information System with Admin, Receptionist, and Doctor role workflows for managing specialists, patients, folders, tests, medicines, and prescriptions." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@500;600;700&family=Public+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
-  <header>
-    <a class="brand" href="/">HospitalApp (HIS)</a>
-    <nav>
-      <% if (session) { %>
-        <span><%= session.username %> (<%= session.userRole.replace('ROLE_', '') %>)</span>
+<% if (session) { %>
+  <div class="app-shell">
+    <aside class="sidebar" id="app-sidebar">
+      <a class="brand-mark" href="/">HospitalApp</a>
+      <nav class="sidebar-nav" aria-label="Workspace navigation">
+        <% if (session.userRole === 'ROLE_DOCTOR') { %>
+          <div class="sidebar-section-label">Clinical Workspace</div>
+          <a href="/doctor" class="<%= activeNav === 'folders' ? 'active' : '' %>">
+            <span>Patient Folders</span>
+          </a>
+          <a href="/doctor/prescriptions" class="<%= activeNav === 'prescriptions' ? 'active' : '' %>">
+            <span>Prescriptions</span>
+          </a>
+          <a href="/doctor/medicines" class="<%= activeNav === 'medicines' ? 'active' : '' %>">
+            <span>Medicine Catalogue</span>
+          </a>
+        <% } else if (session.userRole === 'ROLE_RECEPTIONIST') { %>
+          <div class="sidebar-section-label">Front Desk</div>
+          <a href="/receptionist" class="<%= activeNav === 'patients' ? 'active' : '' %>">
+            <span>Patients &amp; Intake</span>
+          </a>
+          <a href="/receptionist#intake-form">
+            <span>Open New Folder</span>
+          </a>
+        <% } else if (session.userRole === 'ROLE_ADMIN') { %>
+          <div class="sidebar-section-label">Administration</div>
+          <a href="/admin?tab=specialists" class="<%= activeNav === 'specialists' ? 'active' : '' %>">
+            <span>Specialists</span>
+          </a>
+          <a href="/admin?tab=folders" class="<%= activeNav === 'folders' ? 'active' : '' %>">
+            <span>Patient Folders</span>
+          </a>
+          <a href="/admin?tab=staff" class="<%= activeNav === 'staff' ? 'active' : '' %>">
+            <span>Staff &amp; Access</span>
+          </a>
+        <% } %>
+      </nav>
+      <div class="sidebar-footer">
+        <p class="sidebar-account"><%= session.displayName || session.username %></p>
+        <p class="sidebar-role"><%= formatEnumLabel(session.userRole) %><% if (session.doctorKind) { %> · <%= formatEnumLabel(session.doctorKind) %><% } %></p>
         <form method="POST" action="/logout" style="margin:0;">
-          <button type="submit" class="link-btn">Sign Out</button>
+          <button type="submit" class="sidebar-btn">Sign Out</button>
         </form>
-      <% } else { %>
-        <a href="/">Login</a>
-        <a href="/register">Register</a>
-      <% } %>
+      </div>
+    </aside>
+
+    <div class="workspace-main">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button type="button" class="menu-toggle" onclick="toggleSidebar()" aria-label="Toggle navigation">Menu</button>
+          <div class="breadcrumb">
+            <% if (typeof breadcrumbs !== 'undefined' && Array.isArray(breadcrumbs)) { %>
+              <% breadcrumbs.forEach(function(crumb, idx) { %>
+                <% if (idx > 0) { %><span class="sep">/</span><% } %>
+                <% if (crumb.href) { %>
+                  <a href="<%= crumb.href %>"><%= crumb.label %></a>
+                <% } else { %>
+                  <span class="current"><%= crumb.label %></span>
+                <% } %>
+              <% }); %>
+            <% } else { %>
+              <span class="current"><%= title.split('—')[0].trim() %></span>
+            <% } %>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <% if (typeof topbarAction !== 'undefined' && topbarAction) { %>
+            <% if (topbarAction.type === 'print') { %>
+              <button type="button" class="btn secondary topbar-btn" onclick="window.print()"><%= topbarAction.label %></button>
+            <% } else { %>
+              <a href="<%= topbarAction.href %>" class="btn topbar-btn"><%= topbarAction.label %></a>
+            <% } %>
+          <% } %>
+        </div>
+      </header>
+
+      <main class="content">
+        <% if (flash && flash.message) { %>
+          <div class="flash ok" role="status"><%= flash.message %></div>
+        <% } %>
+        <% if (flash && flash.error) { %>
+          <div class="flash err" role="alert"><%= flash.error %></div>
+        <% } %>
+<% } else { %>
+  <header class="auth-topbar">
+    <a class="brand-mark" href="/">HospitalApp</a>
+    <nav class="auth-nav" aria-label="Primary">
+      <a href="/">Sign In</a>
+      <a href="/register">Staff Registration</a>
     </nav>
+    <div>
+      <a href="/register" class="btn topbar-btn secondary">Create Account</a>
+    </div>
   </header>
   <main>
-    <% if (flash && flash.message) { %>
-      <div class="flash ok"><%= flash.message %></div>
+    <% if (flash && (flash.message || flash.error)) { %>
+      <div style="max-width: 1120px; margin: 20px auto -24px; padding: 0 24px;">
+        <% if (flash.message) { %>
+          <div class="flash ok" role="status"><%= flash.message %></div>
+        <% } %>
+        <% if (flash.error) { %>
+          <div class="flash err" role="alert"><%= flash.error %></div>
+        <% } %>
+      </div>
     <% } %>
-    <% if (flash && flash.error) { %>
-      <div class="flash err"><%= flash.error %></div>
-    <% } %>
+<% } %>

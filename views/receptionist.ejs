@@ -1,94 +1,106 @@
 <%- include('partials/header') %>
 
-<h1>Receptionist Desk</h1>
-<p class="muted">Create new patient folders with National or Private insurance and assign an oncologist.</p>
+<div class="page-header">
+  <div>
+    <h1>Patients &amp; Intake</h1>
+    <p class="page-subtitle">Register patients, record insurance coverage, and assign an oncologist to open a patient folder.</p>
+  </div>
+</div>
 
-<section class="card">
-  <h2>Create New Patient Folder</h2>
-  <% if (oncologists.length === 0) { %>
-    <div class="flash err">No oncologists exist yet. Ask an Admin to add an oncologist before opening a patient folder.</div>
-  <% } %>
-  <form method="POST" action="/receptionist/patient-folders">
-    <div class="grid">
-      <div>
-        <label for="patientIdCode">Patient ID Code</label>
-        <input id="patientIdCode" name="patientIdCode" type="text" required />
-
-        <label for="patientName">Patient Name</label>
-        <input id="patientName" name="patientName" type="text" required />
-
-        <label for="patientSurname">Patient Surname</label>
-        <input id="patientSurname" name="patientSurname" type="text" required />
-
-        <label for="patientBirthDate">Birth Date</label>
-        <input id="patientBirthDate" name="patientBirthDate" type="date" required />
-      </div>
-      <div>
-        <label for="insuranceType">Insurance Type</label>
-        <select id="insuranceType" name="insuranceType" onchange="togglePrivateFields(this.value)">
-          <option value="NATIONAL">National Insurance (auto-code: surname + ID)</option>
-          <option value="PRIVATE">Private Insurance</option>
-        </select>
-
-        <div id="private-fields" class="hidden">
-          <label for="patientInsuranceCode">Private Insurance Code</label>
-          <input id="patientInsuranceCode" name="patientInsuranceCode" type="text" />
-
-          <label for="patientInsuranceCompanyName">Private Insurance Company</label>
-          <input id="patientInsuranceCompanyName" name="patientInsuranceCompanyName" type="text" />
-        </div>
-
-        <label for="patientFirstVisitDate">First Visit Date</label>
-        <input id="patientFirstVisitDate" name="patientFirstVisitDate" type="date" required />
-
-        <label for="oncologistId">Assign Oncologist</label>
-        <select id="oncologistId" name="oncologistId" required>
-          <option value="">-- Select Oncologist --</option>
-          <% oncologists.forEach(function(o) { %>
-            <option value="<%= o.id %>">#<%= o.id %> — <%= o.name %> <%= o.surname %> (<%= o.oncologistType %>)</option>
-          <% }); %>
-        </select>
-      </div>
-    </div>
-
-    <button type="submit">Create Patient Folder</button>
-  </form>
+<section class="kpi-strip" aria-label="Intake overview">
+  <div class="kpi-cell">
+    <p class="kpi-label">Registered Patients</p>
+    <p class="kpi-value"><%= patients.length %></p>
+    <p class="kpi-note">Total directory records</p>
+  </div>
+  <div class="kpi-cell">
+    <p class="kpi-label">Active Folders</p>
+    <p class="kpi-value"><%= activeFolderCount %></p>
+    <p class="kpi-note">Assigned to specialists</p>
+  </div>
+  <div class="kpi-cell">
+    <p class="kpi-label">Active Prescriptions</p>
+    <p class="kpi-value"><%= activePrescriptionCount %></p>
+    <p class="kpi-note">Across open folders</p>
+  </div>
+  <div class="kpi-cell">
+    <p class="kpi-label">Available Oncologists</p>
+    <p class="kpi-value"><%= oncologists.length %></p>
+    <p class="kpi-note">Ready for assignment</p>
+  </div>
 </section>
 
-<section class="card">
-  <h2>Patients (<%= patients.length %>)</h2>
+<section class="panel">
+  <div class="panel-header">
+    <h2>Patient Directory</h2>
+    <span class="panel-meta tabular" id="patient-count"><%= patients.length %> shown</span>
+  </div>
+
+  <div class="toolbar">
+    <input
+      type="search"
+      id="patient-search"
+      class="search-input"
+      placeholder="Search by name, ID code, or insurance..."
+      oninput="filterPatients()"
+      aria-label="Search patients"
+    />
+    <div class="segmented" role="group" aria-label="Filter by insurance type">
+      <button type="button" class="active" data-filter="ALL" onclick="setInsuranceFilter(this)">All</button>
+      <button type="button" data-filter="NATIONAL" onclick="setInsuranceFilter(this)">National</button>
+      <button type="button" data-filter="PRIVATE" onclick="setInsuranceFilter(this)">Private</button>
+    </div>
+  </div>
+
   <% if (patients.length === 0) { %>
-    <p class="empty">No patients registered yet.</p>
+    <div class="empty-state"><strong>No patients yet</strong>Use the intake form below to register the first patient.</div>
   <% } else { %>
     <div class="table-wrap">
       <table>
         <thead>
           <tr>
-            <th>Patient ID Code</th>
-            <th>Name</th>
+            <th>Patient</th>
             <th>Birth Date</th>
             <th>Insurance</th>
-            <th>Folder ID</th>
-            <th>First Visit</th>
+            <th>Folder</th>
             <th>Assigned Oncologist</th>
+            <th class="num">Active Rx</th>
+            <th class="num"></th>
           </tr>
         </thead>
-        <tbody>
+        <tbody id="patients-tbody">
           <% patients.forEach(function(p) { %>
-            <tr>
-              <td class="mono"><%= p.idCode %></td>
-              <td><%= p.name %> <%= p.surname %></td>
-              <td><%= p.birthDate %></td>
+            <tr
+              data-insurance="<%= p.insurance.type %>"
+              data-search="<%= (p.name + ' ' + p.surname + ' ' + p.idCode + ' ' + p.insurance.insuranceCode + ' ' + (p.insurance.type === 'PRIVATE' ? p.insurance.companyName : 'national')).toLowerCase() %>"
+            >
+              <td>
+                <div class="row-title"><%= p.name %> <%= p.surname %></div>
+                <div class="row-sub mono"><%= p.idCode %></div>
+              </td>
+              <td class="mono"><%= p.birthDate %></td>
               <td>
                 <% if (p.insurance.type === 'PRIVATE') { %>
-                  Private: <%= p.insurance.companyName %> (<span class="mono"><%= p.insurance.insuranceCode %></span>)
+                  <div><%= p.insurance.companyName %></div>
+                  <div class="row-sub mono">Private · <%= p.insurance.insuranceCode %></div>
                 <% } else { %>
-                  National (<span class="mono"><%= p.insurance.insuranceCode %></span>)
+                  <div>National Insurance</div>
+                  <div class="row-sub mono"><%= p.insurance.insuranceCode %></div>
                 <% } %>
               </td>
-              <td class="mono"><%= p.folder ? p.folder.id : 'Deleted' %></td>
-              <td><%= p.folder ? p.folder.firstVisitDate : '—' %></td>
+              <td>
+                <% if (p.folder) { %>
+                  <div class="mono">#<%= p.folder.id %></div>
+                  <div class="row-sub mono">First visit <%= p.folder.firstVisitDate %></div>
+                <% } else { %>
+                  <span style="color: var(--err-text);">Closed</span>
+                <% } %>
+              </td>
               <td><%= p.oncologistName %></td>
+              <td class="num"><%= p.activePrescriptionCount %></td>
+              <td class="num">
+                <a href="/receptionist/patients/<%= encodeURIComponent(p.idCode) %>" class="btn secondary btn-compact">Summary</a>
+              </td>
             </tr>
           <% }); %>
         </tbody>
@@ -97,13 +109,129 @@
   <% } %>
 </section>
 
+<section class="panel" id="intake-form">
+  <div class="panel-header">
+    <h2>Open New Patient Folder</h2>
+    <span class="panel-meta">Assigns an oncologist immediately</span>
+  </div>
+
+  <% if (oncologists.length === 0) { %>
+    <div class="flash err">No oncologists exist yet. Ask an Admin to add an oncologist before opening a patient folder.</div>
+  <% } %>
+
+  <form method="POST" action="/receptionist/patient-folders">
+    <div class="grid-2">
+      <div>
+        <div class="form-row">
+          <div>
+            <label for="patientIdCode">Patient ID Code</label>
+            <input id="patientIdCode" name="patientIdCode" type="text" placeholder="PT-1201" required oninput="updateNationalPreview()" />
+          </div>
+          <div>
+            <label for="patientBirthDate">Birth Date</label>
+            <input id="patientBirthDate" name="patientBirthDate" type="date" required />
+          </div>
+        </div>
+        <div class="form-row">
+          <div>
+            <label for="patientName">First Name</label>
+            <input id="patientName" name="patientName" type="text" required />
+          </div>
+          <div>
+            <label for="patientSurname">Surname</label>
+            <input id="patientSurname" name="patientSurname" type="text" required oninput="updateNationalPreview()" />
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <label for="insuranceType">Insurance Type</label>
+        <select id="insuranceType" name="insuranceType" onchange="togglePrivateFields(this.value)">
+          <option value="NATIONAL">National Insurance</option>
+          <option value="PRIVATE">Private Insurance</option>
+        </select>
+        <p class="field-hint" id="national-preview">Auto-generated code: Surname + Patient ID Code</p>
+
+        <div id="private-fields" class="hidden form-row">
+          <div>
+            <label for="patientInsuranceCode">Policy Code</label>
+            <input id="patientInsuranceCode" name="patientInsuranceCode" type="text" placeholder="ALZ-99210" />
+          </div>
+          <div>
+            <label for="patientInsuranceCompanyName">Insurance Company</label>
+            <input id="patientInsuranceCompanyName" name="patientInsuranceCompanyName" type="text" placeholder="Allianz Care" />
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div>
+            <label for="patientFirstVisitDate">First Visit Date</label>
+            <input id="patientFirstVisitDate" name="patientFirstVisitDate" type="date" required />
+          </div>
+          <div>
+            <label for="oncologistId">Assign Oncologist</label>
+            <select id="oncologistId" name="oncologistId" required>
+              <option value="">Select oncologist</option>
+              <% oncologists.forEach(function(o) { %>
+                <option value="<%= o.id %>">Dr. <%= o.name %> <%= o.surname %> · <%= formatEnumLabel(o.oncologistType) %></option>
+              <% }); %>
+            </select>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <button type="submit">Create Patient Folder</button>
+  </form>
+</section>
+
 <script>
+  var currentInsuranceFilter = 'ALL';
+
+  function setInsuranceFilter(btn) {
+    currentInsuranceFilter = btn.dataset.filter;
+    var buttons = btn.parentElement.querySelectorAll('button');
+    for (var i = 0; i < buttons.length; i++) buttons[i].classList.remove('active');
+    btn.classList.add('active');
+    filterPatients();
+  }
+
+  function filterPatients() {
+    var query = (document.getElementById('patient-search').value || '').trim().toLowerCase();
+    var rows = document.querySelectorAll('#patients-tbody tr');
+    var shown = 0;
+    for (var i = 0; i < rows.length; i++) {
+      var row = rows[i];
+      var matchType = currentInsuranceFilter === 'ALL' || row.dataset.insurance === currentInsuranceFilter;
+      var matchQuery = !query || row.dataset.search.indexOf(query) !== -1;
+      var visible = matchType && matchQuery;
+      row.classList.toggle('hidden', !visible);
+      if (visible) shown++;
+    }
+    var countEl = document.getElementById('patient-count');
+    if (countEl) countEl.textContent = shown + ' shown';
+  }
+
   function togglePrivateFields(value) {
-    var el = document.getElementById('private-fields');
+    var priv = document.getElementById('private-fields');
+    var preview = document.getElementById('national-preview');
     if (value === 'PRIVATE') {
-      el.classList.remove('hidden');
+      priv.classList.remove('hidden');
+      preview.classList.add('hidden');
     } else {
-      el.classList.add('hidden');
+      priv.classList.add('hidden');
+      preview.classList.remove('hidden');
+    }
+  }
+
+  function updateNationalPreview() {
+    var id = document.getElementById('patientIdCode').value.trim();
+    var surname = document.getElementById('patientSurname').value.trim();
+    var preview = document.getElementById('national-preview');
+    if (id || surname) {
+      preview.textContent = 'Auto-generated code: ' + (surname + id);
+    } else {
+      preview.textContent = 'Auto-generated code: Surname + Patient ID Code';
     }
   }
 </script>

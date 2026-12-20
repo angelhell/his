@@ -1,0 +1,162 @@
+<%- include('partials/header') %>
+
+<div class="page-header">
+  <div>
+    <h1>Prescriptions</h1>
+    <p class="page-subtitle">Review and update medications prescribed across all of your assigned patient folders.</p>
+  </div>
+</div>
+
+<div class="grid-main-side">
+  <section class="panel">
+    <div class="panel-header">
+      <h2>Prescription Log</h2>
+      <span class="panel-meta tabular" id="rx-count"><%= prescriptions.length %> shown</span>
+    </div>
+
+    <div class="toolbar">
+      <input
+        type="search"
+        id="rx-search"
+        class="search-input"
+        placeholder="Search patient or medicine..."
+        oninput="filterRx()"
+        aria-label="Search prescriptions"
+      />
+      <div class="segmented" role="group" aria-label="Filter by status">
+        <button type="button" class="active" data-status="ALL" onclick="setRxStatusFilter(this)">All</button>
+        <button type="button" data-status="ACTIVE" onclick="setRxStatusFilter(this)">Active</button>
+        <button type="button" data-status="COMPLETED" onclick="setRxStatusFilter(this)">Completed</button>
+        <button type="button" data-status="DISCONTINUED" onclick="setRxStatusFilter(this)">Discontinued</button>
+      </div>
+    </div>
+
+    <% if (prescriptions.length === 0) { %>
+      <div class="empty-state"><strong>No prescriptions yet</strong>Select a patient folder and medicine to issue your first prescription.</div>
+    <% } else { %>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Patient</th>
+              <th>Medicine &amp; Regimen</th>
+              <th>Date</th>
+              <th>Status</th>
+              <th class="num">Manage</th>
+            </tr>
+          </thead>
+          <tbody id="rx-tbody">
+            <% prescriptions.forEach(function(rx) { %>
+              <tr
+                data-status="<%= rx.status %>"
+                data-search="<%= (rx.patientName + ' ' + rx.patientIdCode + ' ' + rx.medicineName + ' ' + rx.pharmCompany + ' ' + rx.dosage).toLowerCase() %>"
+              >
+                <td>
+                  <div class="row-title"><a href="/doctor/folders/<%= rx.patientFolderId %>#prescriptions"><%= rx.patientName %></a></div>
+                  <div class="row-sub mono"><%= rx.patientIdCode %> · #<%= rx.patientFolderId %></div>
+                </td>
+                <td>
+                  <div class="row-title"><%= rx.medicineName %></div>
+                  <div class="row-sub"><span class="mono"><%= rx.dosage %></span> · <%= rx.frequency %> · <%= rx.duration %></div>
+                </td>
+                <td class="mono"><%= rx.prescribedAt %></td>
+                <td>
+                  <span class="status-<%= rx.status.toLowerCase() %>"><%= formatEnumLabel(rx.status) %></span>
+                </td>
+                <td class="num">
+                  <div class="inline-actions" style="justify-content: flex-end;">
+                    <form method="POST" action="/doctor/prescriptions/<%= rx.id %>/status" class="inline-actions">
+                      <input type="hidden" name="returnTo" value="/doctor/prescriptions" />
+                      <select name="status" aria-label="Prescription status" onchange="this.form.submit()">
+                        <% prescriptionStatuses.forEach(function(s) { %>
+                          <option value="<%= s %>" <%= rx.status === s ? 'selected' : '' %>><%= formatEnumLabel(s) %></option>
+                        <% }); %>
+                      </select>
+                    </form>
+                  </div>
+                </td>
+              </tr>
+            <% }); %>
+          </tbody>
+        </table>
+      </div>
+    <% } %>
+  </section>
+
+  <section class="panel">
+    <div class="panel-header">
+      <h2>Quick Issue Prescription</h2>
+    </div>
+    <% if (patientFolders.length === 0 || medicines.length === 0) { %>
+      <p class="field-hint" style="margin-top: 0;">You need at least one assigned patient folder and one medicine in the catalogue to issue a prescription.</p>
+    <% } else { %>
+      <form id="quick-rx-form" method="POST" action="/doctor/folders/<%= patientFolders[0].id %>/prescriptions" onsubmit="updateRxFormAction()">
+        <label for="quick-folder">Patient Folder</label>
+        <select id="quick-folder" onchange="updateRxFormAction()" required>
+          <% patientFolders.forEach(function(f) { %>
+            <option value="<%= f.id %>"><%= f.patientName %> · <%= f.patientIdCode %></option>
+          <% }); %>
+        </select>
+
+        <label for="quick-medicine">Medicine</label>
+        <select id="quick-medicine" name="medicineId" required>
+          <% medicines.forEach(function(m) { %>
+            <option value="<%= m.id %>"><%= m.name %> · <%= m.pharmCompany %></option>
+          <% }); %>
+        </select>
+
+        <label for="quick-dosage">Dosage</label>
+        <input id="quick-dosage" name="dosage" type="text" placeholder="e.g. 200 mg IV" required />
+
+        <label for="quick-frequency">Frequency</label>
+        <input id="quick-frequency" name="frequency" type="text" placeholder="e.g. Every 3 weeks" required />
+
+        <label for="quick-duration">Duration</label>
+        <input id="quick-duration" name="duration" type="text" placeholder="e.g. 6 cycles" required />
+
+        <label for="quick-notes">Notes (optional)</label>
+        <textarea id="quick-notes" name="notes" style="min-height: 60px;"></textarea>
+
+        <button type="submit" style="width: 100%;">Issue Prescription</button>
+      </form>
+    <% } %>
+  </section>
+</div>
+
+<script>
+  var currentRxStatus = 'ALL';
+
+  function setRxStatusFilter(btn) {
+    currentRxStatus = btn.dataset.status;
+    var buttons = btn.parentElement.querySelectorAll('button');
+    for (var i = 0; i < buttons.length; i++) buttons[i].classList.remove('active');
+    btn.classList.add('active');
+    filterRx();
+  }
+
+  function filterRx() {
+    var query = (document.getElementById('rx-search').value || '').trim().toLowerCase();
+    var rows = document.querySelectorAll('#rx-tbody tr');
+    var shown = 0;
+    for (var i = 0; i < rows.length; i++) {
+      var row = rows[i];
+      var matchStatus = currentRxStatus === 'ALL' || row.dataset.status === currentRxStatus;
+      var matchQuery = !query || row.dataset.search.indexOf(query) !== -1;
+      var visible = matchStatus && matchQuery;
+      row.classList.toggle('hidden', !visible);
+      if (visible) shown++;
+    }
+    var countEl = document.getElementById('rx-count');
+    if (countEl) countEl.textContent = shown + ' shown';
+  }
+
+  function updateRxFormAction() {
+    var sel = document.getElementById('quick-folder');
+    var form = document.getElementById('quick-rx-form');
+    if (sel && form) {
+      form.action = '/doctor/folders/' + encodeURIComponent(sel.value) + '/prescriptions';
+    }
+  }
+</script>
+
+<%- include('partials/footer') %>

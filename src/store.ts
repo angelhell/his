@@ -5,22 +5,24 @@ import {
   Oncologist,
   Patient,
   PatientFolder,
+  Prescription,
   Surgeon,
   User,
 } from './entities.js';
 
-// In-memory replacement for Hibernate / HSQLDB (jdbc:hsqldb:hsql://localhost/hisdb).
-// Data persists for the lifetime of the server process.
+// In-memory store persisting for the lifetime of the server process.
 class InMemoryStore {
   private nextUserId = 1;
   private nextMedicineId = 1;
   private nextPatientFolderId = 1;
+  private nextPrescriptionId = 1;
 
   public users = new Map<number, User>();
   public usersByUsername = new Map<string, number>();
   public medicines = new Map<number, Medicine>();
   public patients = new Map<string, Patient>();
   public patientFolders = new Map<number, PatientFolder>();
+  public prescriptions = new Map<number, Prescription>();
 
   public allocateUserId(): number {
     return this.nextUserId++;
@@ -32,6 +34,10 @@ class InMemoryStore {
 
   public allocatePatientFolderId(): number {
     return this.nextPatientFolderId++;
+  }
+
+  public allocatePrescriptionId(): number {
+    return this.nextPrescriptionId++;
   }
 }
 
@@ -61,6 +67,10 @@ export const userDao = {
     return store.users.get(id) ?? null;
   },
 
+  listAll(): User[] {
+    return Array.from(store.users.values());
+  },
+
   findOncologistById(id: number): Oncologist | null {
     const user = store.users.get(id);
     if (!user || !isOncologist(user)) return null;
@@ -87,6 +97,10 @@ export const medicineDao = {
     return saved;
   },
 
+  findById(id: number): Medicine | null {
+    return store.medicines.get(id) ?? null;
+  },
+
   delete(id: number): boolean {
     return store.medicines.delete(id);
   },
@@ -108,6 +122,52 @@ export const patientDao = {
 
   listPatients(): Patient[] {
     return Array.from(store.patients.values());
+  },
+};
+
+export const prescriptionDao = {
+  save(prescription: Omit<Prescription, 'id'> & { id?: number }): Prescription {
+    const saved: Prescription = {
+      ...prescription,
+      id: prescription.id && prescription.id > 0 ? prescription.id : store.allocatePrescriptionId(),
+    };
+    store.prescriptions.set(saved.id, saved);
+    return saved;
+  },
+
+  findById(id: number): Prescription | null {
+    return store.prescriptions.get(id) ?? null;
+  },
+
+  delete(id: number): boolean {
+    return store.prescriptions.delete(id);
+  },
+
+  deleteByFolder(folderId: number): number {
+    let count = 0;
+    for (const [id, rx] of store.prescriptions.entries()) {
+      if (rx.patientFolderId === folderId) {
+        store.prescriptions.delete(id);
+        count++;
+      }
+    }
+    return count;
+  },
+
+  listAll(): Prescription[] {
+    return Array.from(store.prescriptions.values());
+  },
+
+  findByFolderId(folderId: number): Prescription[] {
+    return Array.from(store.prescriptions.values()).filter(
+      (rx) => rx.patientFolderId === folderId
+    );
+  },
+
+  findByDoctorId(doctorId: number): Prescription[] {
+    return Array.from(store.prescriptions.values()).filter(
+      (rx) => rx.prescribedByDoctorId === doctorId
+    );
   },
 };
 
@@ -133,6 +193,7 @@ export const patientFolderDao = {
       patient.patientFolderId = null;
       store.patients.set(patient.idCode, patient);
     }
+    prescriptionDao.deleteByFolder(id);
     return store.patientFolders.delete(id);
   },
 

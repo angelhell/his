@@ -29,6 +29,12 @@ export enum SurgeonType {
   SURGEON_TYPE_UROLOGY = 'SURGEON_TYPE_UROLOGY',
 }
 
+export enum PrescriptionStatus {
+  ACTIVE = 'ACTIVE',
+  COMPLETED = 'COMPLETED',
+  DISCONTINUED = 'DISCONTINUED',
+}
+
 export interface User {
   id: number;
   username: string;
@@ -93,6 +99,19 @@ export interface PatientFolder {
   outsideTestsByCatalogueNumber: string[];
 }
 
+export interface Prescription {
+  id: number;
+  patientFolderId: number;
+  medicineId: number;
+  prescribedByDoctorId: number;
+  dosage: string;
+  frequency: string;
+  duration: string;
+  notes: string;
+  status: PrescriptionStatus;
+  prescribedAt: string;
+}
+
 export type SafeUser = Omit<User, 'passwordHash'>;
 export type SafeOncologist = Omit<Oncologist, 'passwordHash'>;
 export type SafeSurgeon = Omit<Surgeon, 'passwordHash'>;
@@ -108,4 +127,18 @@ export function isOncologist(user: User): user is Oncologist {
 
 export function isSurgeon(user: User): user is Surgeon {
   return user.doctorKind === 'SURGEON';
+}
+
+export function formatEnumLabel(value: string): string {
+  const cleaned = value
+    .replace(/^ROLE_/, '')
+    .replace(/^LEVEL_OF_CAREER_/, '')
+    .replace(/^DOCTOR_TYPE_/, '')
+    .replace(/^SURGEON_TYPE_/, '');
+  if (cleaned === 'HERMATOLOGIST') return 'Hematologist';
+  return cleaned
+    .toLowerCase()
+    .split('_')
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(' ');
 }
