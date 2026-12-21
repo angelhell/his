@@ -1,4 +1,5 @@
 import {
+  Appointment,
   isOncologist,
   isSurgeon,
   Medicine,
@@ -16,6 +17,7 @@ class InMemoryStore {
   private nextMedicineId = 1;
   private nextPatientFolderId = 1;
   private nextPrescriptionId = 1;
+  private nextAppointmentId = 1;
 
   public users = new Map<number, User>();
   public usersByUsername = new Map<string, number>();
@@ -23,6 +25,7 @@ class InMemoryStore {
   public patients = new Map<string, Patient>();
   public patientFolders = new Map<number, PatientFolder>();
   public prescriptions = new Map<number, Prescription>();
+  public appointments = new Map<number, Appointment>();
 
   public allocateUserId(): number {
     return this.nextUserId++;
@@ -38,6 +41,10 @@ class InMemoryStore {
 
   public allocatePrescriptionId(): number {
     return this.nextPrescriptionId++;
+  }
+
+  public allocateAppointmentId(): number {
+    return this.nextAppointmentId++;
   }
 }
 
@@ -171,6 +178,52 @@ export const prescriptionDao = {
   },
 };
 
+export const appointmentDao = {
+  save(appointment: Omit<Appointment, 'id'> & { id?: number }): Appointment {
+    const saved: Appointment = {
+      ...appointment,
+      id: appointment.id && appointment.id > 0 ? appointment.id : store.allocateAppointmentId(),
+    };
+    store.appointments.set(saved.id, saved);
+    return saved;
+  },
+
+  findById(id: number): Appointment | null {
+    return store.appointments.get(id) ?? null;
+  },
+
+  delete(id: number): boolean {
+    return store.appointments.delete(id);
+  },
+
+  deleteByFolder(folderId: number): number {
+    let count = 0;
+    for (const [id, appt] of store.appointments.entries()) {
+      if (appt.patientFolderId === folderId) {
+        store.appointments.delete(id);
+        count++;
+      }
+    }
+    return count;
+  },
+
+  listAll(): Appointment[] {
+    return Array.from(store.appointments.values());
+  },
+
+  findByFolderId(folderId: number): Appointment[] {
+    return Array.from(store.appointments.values()).filter(
+      (appt) => appt.patientFolderId === folderId
+    );
+  },
+
+  findByDoctorId(doctorId: number): Appointment[] {
+    return Array.from(store.appointments.values()).filter(
+      (appt) => appt.doctorId === doctorId
+    );
+  },
+};
+
 export const patientFolderDao = {
   save(folder: Omit<PatientFolder, 'id'> & { id?: number }): PatientFolder {
     const saved: PatientFolder = {
@@ -194,6 +247,7 @@ export const patientFolderDao = {
       store.patients.set(patient.idCode, patient);
     }
     prescriptionDao.deleteByFolder(id);
+    appointmentDao.deleteByFolder(id);
     return store.patientFolders.delete(id);
   },
 

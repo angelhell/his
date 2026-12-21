@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { chromium } = require('/usr/local/share/bun-global/node_modules/playwright');
 
-const BASE_URL = process.env.APP_URL || 'http://127.0.0.1:3000';
+const BASE_URL = process.env.DOCS_BASE_URL || 'http://127.0.0.1:3000';
 const MEDIA_DIR = 'docs/media';
 const TMP_VIDEO_DIR = `${MEDIA_DIR}/tmp-video`;
 
@@ -24,65 +24,80 @@ async function main() {
   });
   const page = await context.newPage();
 
-  const pause = (ms = 900) => page.waitForTimeout(ms);
+  const pause = (ms = 850) => page.waitForTimeout(ms);
 
+  // 1. Login screen
   await page.goto(`${BASE_URL}/`, { waitUntil: 'networkidle' });
-  await pause(1000);
+  await pause(900);
   await page.screenshot({ path: `${MEDIA_DIR}/01-login.png` });
 
+  // 2. Doctor Portal — Patient Folders overview
   await page.click('button[data-username="doctor"]');
-  await pause(700);
+  await pause(600);
   await page.click('button[type="submit"]');
   await page.waitForLoadState('networkidle');
-  await pause(1000);
+  await pause(900);
   await page.screenshot({ path: `${MEDIA_DIR}/02-doctor-folders.png` });
 
+  // 3. Doctor Patient Folder — Visit Timeline & Prescriptions
   await page.click('a[href="/doctor/folders/1"]');
   await page.waitForLoadState('networkidle');
-  await pause(1000);
-  await page.screenshot({ path: `${MEDIA_DIR}/03-doctor-chart-prescriptions.png` });
-  await page.evaluate(() => window.scrollTo({ top: 450, behavior: 'smooth' }));
-  await pause(1000);
+  await pause(800);
+  await page.evaluate(() => {
+    const el = document.getElementById('timeline');
+    if (el) el.scrollIntoView({ behavior: 'instant', block: 'start' });
+  });
+  await pause(900);
+  await page.screenshot({ path: `${MEDIA_DIR}/03-doctor-chart-timeline.png` });
 
+  // 4. Doctor Appointments schedule
+  await page.click('a[href="/doctor/appointments"]');
+  await page.waitForLoadState('networkidle');
+  await pause(900);
+  await page.screenshot({ path: `${MEDIA_DIR}/04-doctor-appointments.png` });
+
+  // 5. Doctor Prescriptions log
   await page.click('a[href="/doctor/prescriptions"]');
   await page.waitForLoadState('networkidle');
-  await pause(1000);
-  await page.screenshot({ path: `${MEDIA_DIR}/04-doctor-prescriptions.png` });
+  await pause(850);
+  await page.screenshot({ path: `${MEDIA_DIR}/05-doctor-prescriptions.png` });
 
-  await page.click('a[href="/doctor/medicines"]');
-  await page.waitForLoadState('networkidle');
-  await pause(900);
-
+  // 6. Receptionist Desk — Patient Directory
   await page.click('button.sidebar-btn');
   await page.waitForLoadState('networkidle');
-  await pause(600);
+  await pause(550);
   await page.click('button[data-username="receptionist"]');
-  await pause(600);
+  await pause(550);
   await page.click('button[type="submit"]');
-  await page.waitForLoadState('networkidle');
-  await pause(1000);
-  await page.screenshot({ path: `${MEDIA_DIR}/05-receptionist-desk.png` });
-
-  await page.click('a[href="/receptionist/patients/PT-1042"]');
   await page.waitForLoadState('networkidle');
   await pause(900);
+  await page.screenshot({ path: `${MEDIA_DIR}/06-receptionist-desk.png` });
 
+  // 7. Receptionist Appointments console
+  await page.click('a[href="/receptionist/appointments"]');
+  await page.waitForLoadState('networkidle');
+  await pause(900);
+  await page.screenshot({ path: `${MEDIA_DIR}/07-receptionist-appointments.png` });
+
+  // 8. Receptionist Edit Patient & Reassign Oncologist + Timeline
+  await page.click('a[href="/receptionist/patients/PT-1042#timeline"]');
+  await page.waitForLoadState('networkidle');
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+  await pause(900);
+  await page.screenshot({ path: `${MEDIA_DIR}/08-receptionist-edit-patient.png` });
+
+  // 9. Admin Console — Patient Folders with inline reassign
   await page.click('button.sidebar-btn');
   await page.waitForLoadState('networkidle');
-  await pause(600);
+  await pause(550);
   await page.click('button[data-username="admin"]');
-  await pause(600);
+  await pause(550);
   await page.click('button[type="submit"]');
   await page.waitForLoadState('networkidle');
-  await pause(1000);
-  await page.screenshot({ path: `${MEDIA_DIR}/06-admin-console.png` });
-
   await page.click('a[href="/admin?tab=folders"]');
   await page.waitForLoadState('networkidle');
   await pause(900);
-  await page.click('a[href="/admin?tab=staff"]');
-  await page.waitForLoadState('networkidle');
-  await pause(900);
+  await page.screenshot({ path: `${MEDIA_DIR}/09-admin-folders.png` });
 
   const videoPath = await page.video().path();
   await context.close();

@@ -1,0 +1,205 @@
+<%- include('partials/header') %>
+
+<div class="page-header">
+  <div>
+    <h1>Appointments</h1>
+    <p class="page-subtitle">Schedule visits, avoid specialist double-bookings, reschedule slots, and track attendance.</p>
+  </div>
+</div>
+
+<section class="kpi-strip" aria-label="Schedule summary">
+  <div class="kpi-cell">
+    <p class="kpi-label">Scheduled</p>
+    <p class="kpi-value"><%= scheduledCount %></p>
+    <p class="kpi-note">Upcoming booked visits</p>
+  </div>
+  <div class="kpi-cell">
+    <p class="kpi-label">Today</p>
+    <p class="kpi-value"><%= todayCount %></p>
+    <p class="kpi-note mono"><%= today %></p>
+  </div>
+  <div class="kpi-cell">
+    <p class="kpi-label">Completed</p>
+    <p class="kpi-value"><%= completedCount %></p>
+    <p class="kpi-note">Visits recorded in timelines</p>
+  </div>
+  <div class="kpi-cell">
+    <p class="kpi-label">Cancelled / No Show</p>
+    <p class="kpi-value"><%= cancelledCount %></p>
+    <p class="kpi-note">Closed without visit</p>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="panel-header">
+    <h2>Clinic Schedule</h2>
+    <span class="panel-meta tabular" id="appt-count"><%= appointments.length %> shown</span>
+  </div>
+
+  <div class="toolbar">
+    <input
+      type="search"
+      id="appt-search"
+      class="search-input"
+      placeholder="Search patient, doctor, or reason..."
+      oninput="filterAppointments()"
+      aria-label="Search appointments"
+    />
+    <div class="segmented" role="group" aria-label="Filter appointments by status">
+      <button type="button" class="active" data-status="ALL" onclick="setApptFilter(this)">All</button>
+      <button type="button" data-status="SCHEDULED" onclick="setApptFilter(this)">Scheduled</button>
+      <button type="button" data-status="COMPLETED" onclick="setApptFilter(this)">Completed</button>
+      <button type="button" data-status="CANCELLED" onclick="setApptFilter(this)">Cancelled</button>
+      <button type="button" data-status="NO_SHOW" onclick="setApptFilter(this)">No Show</button>
+    </div>
+  </div>
+
+  <% if (appointments.length === 0) { %>
+    <div class="empty-state"><strong>No appointments scheduled</strong>Use the form below to book the first visit.</div>
+  <% } else { %>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Date &amp; Time</th>
+            <th>Patient</th>
+            <th>Oncologist</th>
+            <th>Visit &amp; Reason</th>
+            <th>Status</th>
+            <th class="num">Reschedule / Manage</th>
+          </tr>
+        </thead>
+        <tbody id="appt-tbody">
+          <% appointments.forEach(function(a) { %>
+            <tr
+              data-status="<%= a.status %>"
+              data-search="<%= (a.patientName + ' ' + a.patientIdCode + ' ' + a.doctorName + ' ' + a.reason + ' ' + formatEnumLabel(a.type)).toLowerCase() %>"
+            >
+              <td>
+                <div class="mono"><%= a.scheduledDate %></div>
+                <div class="row-sub mono"><%= a.scheduledTime %></div>
+              </td>
+              <td>
+                <div class="row-title"><a href="/receptionist/patients/<%= encodeURIComponent(a.patientIdCode) %>#timeline"><%= a.patientName %></a></div>
+                <div class="row-sub mono"><%= a.patientIdCode %></div>
+              </td>
+              <td><%= a.doctorName %></td>
+              <td style="max-width: 240px;">
+                <div class="row-title"><%= formatEnumLabel(a.type) %></div>
+                <div class="row-sub"><%= a.reason %></div>
+              </td>
+              <td>
+                <form method="POST" action="/receptionist/appointments/<%= a.id %>/status" style="margin:0;">
+                  <input type="hidden" name="returnTo" value="/receptionist/appointments" />
+                  <select name="status" aria-label="Status for appointment <%= a.id %>" onchange="this.form.submit()" class="status-<%= a.status.toLowerCase() %>" style="width:auto; padding:5px 8px; font-size:12.5px;">
+                    <% appointmentStatuses.forEach(function(s) { %>
+                      <option value="<%= s %>" <%= a.status === s ? 'selected' : '' %>><%= formatEnumLabel(s) %></option>
+                    <% }); %>
+                  </select>
+                </form>
+              </td>
+              <td class="num">
+                <div class="inline-actions" style="justify-content: flex-end;">
+                  <button type="button" class="secondary btn-compact" onclick="toggleReschedule('<%= a.id %>')">Move</button>
+                  <form method="POST" action="/receptionist/appointments/<%= a.id %>/delete">
+                    <input type="hidden" name="returnTo" value="/receptionist/appointments" />
+                    <button type="submit" class="danger-ghost">Remove</button>
+                  </form>
+                </div>
+                <form id="resched-<%= a.id %>" method="POST" action="/receptionist/appointments/<%= a.id %>/reschedule" class="hidden compact-form" style="justify-content:flex-end; margin-top:8px;">
+                  <input type="hidden" name="returnTo" value="/receptionist/appointments" />
+                  <input type="date" name="scheduledDate" value="<%= a.scheduledDate %>" required />
+                  <input type="time" name="scheduledTime" value="<%= a.scheduledTime %>" required />
+                  <button type="submit" class="btn-compact">Save</button>
+                </form>
+              </td>
+            </tr>
+          <% }); %>
+        </tbody>
+      </table>
+    </div>
+  <% } %>
+</section>
+
+<section class="panel" id="schedule-form">
+  <div class="panel-header">
+    <h2>Schedule New Appointment</h2>
+    <span class="panel-meta">Checks specialist slot conflicts</span>
+  </div>
+  <% if (folders.length === 0) { %>
+    <div class="flash err">No open patient folders exist yet. Open a patient folder first on <a href="/receptionist">Patients &amp; Intake</a>.</div>
+  <% } else { %>
+    <form method="POST" action="/receptionist/appointments">
+      <input type="hidden" name="returnTo" value="/receptionist/appointments" />
+      <div class="form-row">
+        <div>
+          <label for="sched-folder">Patient &amp; Assigned Oncologist</label>
+          <select id="sched-folder" name="folderId" required>
+            <% folders.forEach(function(p) { %>
+              <option value="<%= p.folder.id %>"><%= p.name %> <%= p.surname %> · <%= p.idCode %> (<%= p.oncologistName %>)</option>
+            <% }); %>
+          </select>
+        </div>
+        <div>
+          <label for="sched-type">Appointment Type</label>
+          <select id="sched-type" name="type" required>
+            <% appointmentTypes.forEach(function(t) { %>
+              <option value="<%= t %>"><%= formatEnumLabel(t) %></option>
+            <% }); %>
+          </select>
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div>
+          <label for="sched-date">Date</label>
+          <input id="sched-date" name="scheduledDate" type="date" value="<%= today %>" required />
+        </div>
+        <div>
+          <label for="sched-time">Time</label>
+          <input id="sched-time" name="scheduledTime" type="time" value="10:00" required />
+        </div>
+      </div>
+
+      <label for="sched-reason">Reason for Visit</label>
+      <input id="sched-reason" name="reason" type="text" placeholder="e.g. Cycle 2 follow-up lab review" required />
+
+      <button type="submit">Schedule Appointment</button>
+    </form>
+  <% } %>
+</section>
+
+<script>
+  var currentApptStatus = 'ALL';
+
+  function setApptFilter(btn) {
+    currentApptStatus = btn.dataset.status;
+    var buttons = btn.parentElement.querySelectorAll('button');
+    for (var i = 0; i < buttons.length; i++) buttons[i].classList.remove('active');
+    btn.classList.add('active');
+    filterAppointments();
+  }
+
+  function filterAppointments() {
+    var query = (document.getElementById('appt-search').value || '').trim().toLowerCase();
+    var rows = document.querySelectorAll('#appt-tbody tr');
+    var shown = 0;
+    for (var i = 0; i < rows.length; i++) {
+      var row = rows[i];
+      var matchStatus = currentApptStatus === 'ALL' || row.dataset.status === currentApptStatus;
+      var matchQuery = !query || row.dataset.search.indexOf(query) !== -1;
+      var visible = matchStatus && matchQuery;
+      row.classList.toggle('hidden', !visible);
+      if (visible) shown++;
+    }
+    var countEl = document.getElementById('appt-count');
+    if (countEl) countEl.textContent = shown + ' shown';
+  }
+
+  function toggleReschedule(id) {
+    var form = document.getElementById('resched-' + id);
+    if (form) form.classList.toggle('hidden');
+  }
+</script>
+
+<%- include('partials/footer') %>

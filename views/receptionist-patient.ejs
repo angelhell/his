@@ -9,33 +9,164 @@
       <span>Born <%= summary.patient.birthDate %></span>
       <span class="meta-sep">·</span>
       <span><%= summary.folder ? 'Folder #' + summary.folder.id : 'Folder closed' %></span>
+      <span class="meta-sep">·</span>
+      <span><%= summary.folder ? summary.folder.oncologistName : 'Unassigned' %></span>
     </div>
   </div>
 </div>
 
-<section class="panel">
+<section class="panel" id="edit-patient">
   <div class="panel-header">
-    <h2>Intake &amp; Insurance Record</h2>
+    <h2>Edit Patient &amp; Reassign Oncologist</h2>
+    <span class="panel-meta">Moving oncologist updates scheduled visits</span>
   </div>
-  <dl class="detail-grid" style="margin-top: 0; border-top: none; padding-top: 0;">
-    <div class="detail-item">
-      <dt>Insurance Type</dt>
-      <dd><%= summary.patient.insurance.type === 'PRIVATE' ? 'Private Insurance' : 'National Insurance' %></dd>
+
+  <form method="POST" action="/receptionist/patients/<%= encodeURIComponent(summary.patient.idCode) %>/edit">
+    <div class="grid-2">
+      <div>
+        <div class="form-row">
+          <div>
+            <label for="edit-name">First Name</label>
+            <input id="edit-name" name="name" type="text" value="<%= summary.patient.name %>" required />
+          </div>
+          <div>
+            <label for="edit-surname">Surname</label>
+            <input id="edit-surname" name="surname" type="text" value="<%= summary.patient.surname %>" required />
+          </div>
+        </div>
+        <div class="form-row">
+          <div>
+            <label for="edit-birthDate">Birth Date</label>
+            <input id="edit-birthDate" name="birthDate" type="date" value="<%= summary.patient.birthDate %>" required />
+          </div>
+          <% if (summary.folder) { %>
+            <div>
+              <label for="edit-firstVisit">First Visit Date</label>
+              <input id="edit-firstVisit" name="firstVisitDate" type="date" value="<%= summary.folder.firstVisitDate %>" required />
+            </div>
+          <% } %>
+        </div>
+      </div>
+
+      <div>
+        <label for="edit-insuranceType">Insurance Type</label>
+        <select id="edit-insuranceType" name="insuranceType" onchange="toggleEditPrivate(this.value)">
+          <option value="NATIONAL" <%= summary.patient.insurance.type === 'NATIONAL' ? 'selected' : '' %>>National Insurance</option>
+          <option value="PRIVATE" <%= summary.patient.insurance.type === 'PRIVATE' ? 'selected' : '' %>>Private Insurance</option>
+        </select>
+
+        <div id="edit-private-fields" class="form-row <%= summary.patient.insurance.type === 'PRIVATE' ? '' : 'hidden' %>">
+          <div>
+            <label for="edit-insCode">Policy Code</label>
+            <input
+              id="edit-insCode"
+              name="insuranceCode"
+              type="text"
+              value="<%= summary.patient.insurance.type === 'PRIVATE' ? summary.patient.insurance.insuranceCode : '' %>"
+            />
+          </div>
+          <div>
+            <label for="edit-insCompany">Insurance Company</label>
+            <input
+              id="edit-insCompany"
+              name="insuranceCompanyName"
+              type="text"
+              value="<%= summary.patient.insurance.type === 'PRIVATE' ? summary.patient.insurance.companyName : '' %>"
+            />
+          </div>
+        </div>
+
+        <p id="edit-national-hint" class="field-hint <%= summary.patient.insurance.type === 'NATIONAL' ? '' : 'hidden' %>">
+          Current code: <span class="mono"><%= summary.patient.insurance.insuranceCode %></span> (regenerates from surname + ID on save)
+        </p>
+
+        <% if (summary.folder) { %>
+          <label for="edit-oncologistId">Assigned Oncologist</label>
+          <select id="edit-oncologistId" name="oncologistId" required>
+            <% summary.oncologists.forEach(function(o) { %>
+              <option value="<%= o.id %>" <%= summary.folder.specialistOncologistId === o.id ? 'selected' : '' %>>
+                Dr. <%= o.name %> <%= o.surname %> · <%= formatEnumLabel(o.oncologistType) %>
+              </option>
+            <% }); %>
+          </select>
+        <% } %>
+      </div>
     </div>
-    <div class="detail-item">
-      <dt>Policy Code</dt>
-      <dd class="mono"><%= summary.patient.insurance.insuranceCode %></dd>
-    </div>
-    <div class="detail-item">
-      <dt>Provider</dt>
-      <dd><%= summary.patient.insurance.type === 'PRIVATE' ? summary.patient.insurance.companyName : 'National Health System' %></dd>
-    </div>
-    <div class="detail-item">
-      <dt>Assigned Oncologist</dt>
-      <dd><%= summary.folder ? summary.folder.oncologistName : 'Unassigned' %></dd>
-    </div>
-  </dl>
+
+    <button type="submit">Save Patient Changes</button>
+  </form>
 </section>
+
+<% if (summary.folder) { %>
+  <div class="grid-main-side">
+    <section class="panel" id="timeline">
+      <div class="panel-header">
+        <h2>Visit Timeline</h2>
+        <span class="panel-meta tabular"><%= summary.appointments.length %> visit(s)</span>
+      </div>
+      <% if (summary.appointments.length === 0) { %>
+        <div class="empty-state"><strong>No visits scheduled</strong>Use the form to book this patient's next appointment.</div>
+      <% } else { %>
+        <ul class="timeline-list">
+          <% summary.appointments.forEach(function(appt) { %>
+            <li class="timeline-item">
+              <div class="timeline-when">
+                <div><%= appt.scheduledDate %></div>
+                <div class="timeline-time"><%= appt.scheduledTime %></div>
+              </div>
+              <div>
+                <div class="timeline-head">
+                  <span class="timeline-title"><%= formatEnumLabel(appt.type) %></span>
+                  <span class="status-<%= appt.status.toLowerCase() %>"><%= formatEnumLabel(appt.status) %></span>
+                </div>
+                <p class="timeline-reason"><%= appt.reason %> <span class="meta-sep">·</span> <%= appt.doctorName %></p>
+                <% if (appt.visitNotes) { %>
+                  <div class="timeline-notes"><%= appt.visitNotes %></div>
+                <% } %>
+                <form method="POST" action="/receptionist/appointments/<%= appt.id %>/status" class="compact-form">
+                  <input type="hidden" name="returnTo" value="/receptionist/patients/<%= encodeURIComponent(summary.patient.idCode) %>#timeline" />
+                  <select name="status" aria-label="Appointment status" onchange="this.form.submit()">
+                    <% appointmentStatuses.forEach(function(s) { %>
+                      <option value="<%= s %>" <%= appt.status === s ? 'selected' : '' %>><%= formatEnumLabel(s) %></option>
+                    <% }); %>
+                  </select>
+                </form>
+              </div>
+            </li>
+          <% }); %>
+        </ul>
+      <% } %>
+    </section>
+
+    <section class="panel">
+      <div class="panel-header">
+        <h2>Schedule Appointment</h2>
+      </div>
+      <form method="POST" action="/receptionist/appointments">
+        <input type="hidden" name="folderId" value="<%= summary.folder.id %>" />
+        <input type="hidden" name="returnTo" value="/receptionist/patients/<%= encodeURIComponent(summary.patient.idCode) %>#timeline" />
+
+        <label for="appt-date">Date</label>
+        <input id="appt-date" name="scheduledDate" type="date" value="<%= today %>" required />
+
+        <label for="appt-time">Time</label>
+        <input id="appt-time" name="scheduledTime" type="time" value="10:00" required />
+
+        <label for="appt-type">Visit Type</label>
+        <select id="appt-type" name="type" required>
+          <% appointmentTypes.forEach(function(t) { %>
+            <option value="<%= t %>"><%= formatEnumLabel(t) %></option>
+          <% }); %>
+        </select>
+
+        <label for="appt-reason">Reason for Visit</label>
+        <textarea id="appt-reason" name="reason" style="min-height: 68px;" placeholder="Follow-up labs, infusion session, staging review..." required></textarea>
+
+        <button type="submit" style="width: 100%;">Schedule Visit</button>
+      </form>
+    </section>
+  </div>
+<% } %>
 
 <section class="panel">
   <div class="panel-header">
@@ -78,5 +209,19 @@
     </div>
   <% } %>
 </section>
+
+<script>
+  function toggleEditPrivate(value) {
+    var priv = document.getElementById('edit-private-fields');
+    var hint = document.getElementById('edit-national-hint');
+    if (value === 'PRIVATE') {
+      priv.classList.remove('hidden');
+      hint.classList.add('hidden');
+    } else {
+      priv.classList.add('hidden');
+      hint.classList.remove('hidden');
+    }
+  }
+</script>
 
 <%- include('partials/footer') %>

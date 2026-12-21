@@ -23,6 +23,9 @@
           <a href="/doctor" class="<%= activeNav === 'folders' ? 'active' : '' %>">
             <span>Patient Folders</span>
           </a>
+          <a href="/doctor/appointments" class="<%= activeNav === 'appointments' ? 'active' : '' %>">
+            <span>Appointments</span>
+          </a>
           <a href="/doctor/prescriptions" class="<%= activeNav === 'prescriptions' ? 'active' : '' %>">
             <span>Prescriptions</span>
           </a>
@@ -33,6 +36,9 @@
           <div class="sidebar-section-label">Front Desk</div>
           <a href="/receptionist" class="<%= activeNav === 'patients' ? 'active' : '' %>">
             <span>Patients &amp; Intake</span>
+          </a>
+          <a href="/receptionist/appointments" class="<%= activeNav === 'appointments' ? 'active' : '' %>">
+            <span>Appointments</span>
           </a>
           <a href="/receptionist#intake-form">
             <span>Open New Folder</span>

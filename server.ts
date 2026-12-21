@@ -4,6 +4,8 @@ import { fileURLToPath } from 'url';
 import express, { Request, Response, NextFunction } from 'express';
 import cookieParser from 'cookie-parser';
 import {
+  AppointmentStatus,
+  AppointmentType,
   formatEnumLabel,
   LevelOfCareer,
   Oncologist,
@@ -57,9 +59,11 @@ app.use(express.urlencoded({ extended: true }));
 app.use(express.json());
 app.use(cookieParser(process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex')));
 
-// Expose formatting helper to all EJS views
+// Expose formatting helpers and enum lists to all EJS views
 app.locals.formatEnumLabel = formatEnumLabel;
 app.locals.prescriptionStatuses = getEnumValues(PrescriptionStatus);
+app.locals.appointmentStatuses = getEnumValues(AppointmentStatus);
+app.locals.appointmentTypes = getEnumValues(AppointmentType);
 
 function isHttpsRequest(req: Request): boolean {
   const proto = req.headers['x-forwarded-proto'];
@@ -309,6 +313,17 @@ app.post('/admin/staff', requireRole(UserRole.ROLE_ADMIN), async (req: Request, 
   );
 });
 
+app.post('/admin/patient-folders/:id/reassign', requireRole(UserRole.ROLE_ADMIN), (req: Request, res: Response) => {
+  const folderId = Number.parseInt(String(req.params.id), 10);
+  const oncologistId = Number.parseInt(String(req.body.oncologistId ?? ''), 10);
+  const result = adminController.reassignFolderOncologist(folderId, oncologistId);
+  redirectWithFlash(
+    res,
+    '/admin?tab=folders',
+    result.ok ? { message: result.message } : { error: result.error }
+  );
+});
+
 app.post('/admin/patient-folders/:id/delete', requireRole(UserRole.ROLE_ADMIN), (req: Request, res: Response) => {
   const id = Number.parseInt(String(req.params.id), 10);
   const result = adminController.deletePatientFolder(id);
@@ -333,12 +348,100 @@ app.get('/receptionist', requireRole(UserRole.ROLE_RECEPTIONIST), (req: Request,
       { label: 'HospitalApp', href: '/receptionist' },
       { label: 'Patients & Intake' },
     ],
-    topbarAction: { label: 'Open New Folder', href: '#intake-form' },
+    topbarAction: { label: 'Schedule Visit', href: '/receptionist/appointments#schedule-form' },
     patients,
     oncologists,
     activeFolderCount: patients.filter((p) => p.folder !== null).length,
+    scheduledAppointmentCount: receptionistController.countScheduledAppointments(),
     activePrescriptionCount: receptionistController.countActivePrescriptions(),
   });
+});
+
+app.get('/receptionist/appointments', requireRole(UserRole.ROLE_RECEPTIONIST), (req: Request, res: Response) => {
+  const session = getSession(req)!;
+  const appointments = receptionistController.listAppointments();
+  const patients = receptionistController.listPatients();
+  const oncologists = receptionistController.listOncologists();
+  const today = new Date().toISOString().slice(0, 10);
+
+  res.render('receptionist-appointments', {
+    title: 'Appointments — HospitalApp',
+    session,
+    flash: getFlash(req),
+    activeNav: 'appointments',
+    breadcrumbs: [
+      { label: 'HospitalApp', href: '/receptionist' },
+      { label: 'Appointments' },
+    ],
+    topbarAction: { label: 'Patients & Intake', href: '/receptionist' },
+    appointments,
+    folders: patients.filter((p) => p.folder !== null),
+    oncologists,
+    today,
+    scheduledCount: appointments.filter((a) => a.status === AppointmentStatus.SCHEDULED).length,
+    todayCount: appointments.filter(
+      (a) => a.status === AppointmentStatus.SCHEDULED && a.scheduledDate === today
+    ).length,
+    completedCount: appointments.filter((a) => a.status === AppointmentStatus.COMPLETED).length,
+    cancelledCount: appointments.filter(
+      (a) => a.status === AppointmentStatus.CANCELLED || a.status === AppointmentStatus.NO_SHOW
+    ).length,
+  });
+});
+
+app.post('/receptionist/appointments', requireRole(UserRole.ROLE_RECEPTIONIST), (req: Request, res: Response) => {
+  const session = getSession(req)!;
+  const folderId = Number.parseInt(String(req.body.folderId ?? ''), 10);
+  const returnTo =
+    typeof req.body.returnTo === 'string' && req.body.returnTo.startsWith('/receptionist')
+      ? req.body.returnTo
+      : '/receptionist/appointments';
+  const result = receptionistController.createAppointment({
+    createdByUserId: session.userId,
+    folderId,
+    scheduledDate: String(req.body.scheduledDate ?? ''),
+    scheduledTime: String(req.body.scheduledTime ?? ''),
+    type: String(req.body.type ?? '') as AppointmentType,
+    reason: String(req.body.reason ?? ''),
+  });
+  redirectWithFlash(res, returnTo, result.ok ? { message: result.message } : { error: result.error });
+});
+
+app.post('/receptionist/appointments/:id/status', requireRole(UserRole.ROLE_RECEPTIONIST), (req: Request, res: Response) => {
+  const appointmentId = Number.parseInt(String(req.params.id), 10);
+  const returnTo =
+    typeof req.body.returnTo === 'string' && req.body.returnTo.startsWith('/receptionist')
+      ? req.body.returnTo
+      : '/receptionist/appointments';
+  const result = receptionistController.updateAppointmentStatus(
+    appointmentId,
+    String(req.body.status ?? '') as AppointmentStatus
+  );
+  redirectWithFlash(res, returnTo, result.ok ? { message: result.message } : { error: result.error });
+});
+
+app.post('/receptionist/appointments/:id/reschedule', requireRole(UserRole.ROLE_RECEPTIONIST), (req: Request, res: Response) => {
+  const appointmentId = Number.parseInt(String(req.params.id), 10);
+  const returnTo =
+    typeof req.body.returnTo === 'string' && req.body.returnTo.startsWith('/receptionist')
+      ? req.body.returnTo
+      : '/receptionist/appointments';
+  const result = receptionistController.rescheduleAppointment({
+    appointmentId,
+    scheduledDate: String(req.body.scheduledDate ?? ''),
+    scheduledTime: String(req.body.scheduledTime ?? ''),
+  });
+  redirectWithFlash(res, returnTo, result.ok ? { message: result.message } : { error: result.error });
+});
+
+app.post('/receptionist/appointments/:id/delete', requireRole(UserRole.ROLE_RECEPTIONIST), (req: Request, res: Response) => {
+  const appointmentId = Number.parseInt(String(req.params.id), 10);
+  const returnTo =
+    typeof req.body.returnTo === 'string' && req.body.returnTo.startsWith('/receptionist')
+      ? req.body.returnTo
+      : '/receptionist/appointments';
+  const result = receptionistController.deleteAppointment(appointmentId);
+  redirectWithFlash(res, returnTo, result.ok ? { message: result.message } : { error: result.error });
 });
 
 app.get('/receptionist/patients/:idCode', requireRole(UserRole.ROLE_RECEPTIONIST), (req: Request, res: Response) => {
@@ -360,7 +463,31 @@ app.get('/receptionist/patients/:idCode', requireRole(UserRole.ROLE_RECEPTIONIST
     ],
     topbarAction: { label: 'Back to Directory', href: '/receptionist' },
     summary,
+    today: new Date().toISOString().slice(0, 10),
   });
+});
+
+app.post('/receptionist/patients/:idCode/edit', requireRole(UserRole.ROLE_RECEPTIONIST), (req: Request, res: Response) => {
+  const idCode = String(req.params.idCode);
+  const insuranceType = req.body.insuranceType === 'PRIVATE' ? 'PRIVATE' : 'NATIONAL';
+  const oncologistRaw = String(req.body.oncologistId ?? '').trim();
+  const oncologistId = oncologistRaw ? Number.parseInt(oncologistRaw, 10) : undefined;
+  const result = receptionistController.updatePatient({
+    idCode,
+    name: String(req.body.name ?? ''),
+    surname: String(req.body.surname ?? ''),
+    birthDate: String(req.body.birthDate ?? ''),
+    insuranceType,
+    insuranceCode: String(req.body.insuranceCode ?? ''),
+    insuranceCompanyName: String(req.body.insuranceCompanyName ?? ''),
+    firstVisitDate: String(req.body.firstVisitDate ?? ''),
+    oncologistId,
+  });
+  redirectWithFlash(
+    res,
+    `/receptionist/patients/${encodeURIComponent(idCode)}`,
+    result.ok ? { message: result.message } : { error: result.error }
+  );
 });
 
 app.post('/receptionist/patient-folders', requireRole(UserRole.ROLE_RECEPTIONIST), (req: Request, res: Response) => {
@@ -386,6 +513,7 @@ app.get('/doctor', requireRole(UserRole.ROLE_DOCTOR), (req: Request, res: Respon
   const user = userDao.findById(session.userId);
   const patientFolders = doctorController.listPatientFoldersByOncologist(session.userId);
   const prescriptions = doctorController.listPrescriptionsForDoctor(session.userId);
+  const appointments = doctorController.listAppointmentsForDoctor(session.userId);
   const medicines = doctorController.listMedicines();
   const totalTests = patientFolders.reduce(
     (sum, f) => sum + f.outsideTestsByCatalogueNumber.length,
@@ -401,12 +529,35 @@ app.get('/doctor', requireRole(UserRole.ROLE_DOCTOR), (req: Request, res: Respon
       { label: 'HospitalApp', href: '/doctor' },
       { label: 'Patient Folders' },
     ],
-    topbarAction: { label: 'Medicine Catalogue', href: '/doctor/medicines' },
+    topbarAction: { label: 'Appointments', href: '/doctor/appointments' },
     doctorKind: user?.doctorKind ?? null,
     patientFolders,
+    upcomingVisitCount: appointments.filter((a) => a.status === AppointmentStatus.SCHEDULED).length,
     activeRxCount: prescriptions.filter((r) => r.status === PrescriptionStatus.ACTIVE).length,
     totalTests,
     medicineCount: medicines.length,
+  });
+});
+
+app.get('/doctor/appointments', requireRole(UserRole.ROLE_DOCTOR), (req: Request, res: Response) => {
+  const session = getSession(req)!;
+  const appointments = doctorController.listAppointmentsForDoctor(session.userId);
+  const patientFolders = doctorController.listPatientFoldersByOncologist(session.userId);
+  const today = new Date().toISOString().slice(0, 10);
+
+  res.render('doctor-appointments', {
+    title: 'Appointments — HospitalApp',
+    session,
+    flash: getFlash(req),
+    activeNav: 'appointments',
+    breadcrumbs: [
+      { label: 'HospitalApp', href: '/doctor' },
+      { label: 'Appointments' },
+    ],
+    topbarAction: { label: 'Patient Folders', href: '/doctor' },
+    appointments,
+    patientFolders,
+    today,
   });
 });
 
@@ -432,7 +583,9 @@ app.get('/doctor/folders/:id', requireRole(UserRole.ROLE_DOCTOR), (req: Request,
     topbarAction: { type: 'print', label: 'Print Chart' },
     folder: detail.folder,
     prescriptions: detail.prescriptions,
+    appointments: detail.appointments,
     medicines: doctorController.listMedicines(),
+    today: new Date().toISOString().slice(0, 10),
   });
 });
 
@@ -450,6 +603,41 @@ app.post('/doctor/folders/:id/clinical', requireRole(UserRole.ROLE_DOCTOR), (req
     `/doctor/folders/${folderId}`,
     result.ok ? { message: result.message } : { error: result.error }
   );
+});
+
+app.post('/doctor/folders/:id/appointments', requireRole(UserRole.ROLE_DOCTOR), (req: Request, res: Response) => {
+  const session = getSession(req)!;
+  const folderId = Number.parseInt(String(req.params.id), 10);
+  const returnTo =
+    typeof req.body.returnTo === 'string' && req.body.returnTo.startsWith('/doctor')
+      ? req.body.returnTo
+      : `/doctor/folders/${folderId}#timeline`;
+  const result = doctorController.createAppointment({
+    doctorUserId: session.userId,
+    folderId,
+    scheduledDate: String(req.body.scheduledDate ?? ''),
+    scheduledTime: String(req.body.scheduledTime ?? ''),
+    type: String(req.body.type ?? '') as AppointmentType,
+    reason: String(req.body.reason ?? ''),
+    visitNotes: String(req.body.visitNotes ?? ''),
+  });
+  redirectWithFlash(res, returnTo, result.ok ? { message: result.message } : { error: result.error });
+});
+
+app.post('/doctor/appointments/:id/update', requireRole(UserRole.ROLE_DOCTOR), (req: Request, res: Response) => {
+  const session = getSession(req)!;
+  const appointmentId = Number.parseInt(String(req.params.id), 10);
+  const returnTo =
+    typeof req.body.returnTo === 'string' && req.body.returnTo.startsWith('/doctor')
+      ? req.body.returnTo
+      : '/doctor/appointments';
+  const result = doctorController.updateAppointmentDetails({
+    doctorUserId: session.userId,
+    appointmentId,
+    status: String(req.body.status ?? '') as AppointmentStatus,
+    visitNotes: String(req.body.visitNotes ?? ''),
+  });
+  redirectWithFlash(res, returnTo, result.ok ? { message: result.message } : { error: result.error });
 });
 
 app.post('/doctor/folders/:id/prescriptions', requireRole(UserRole.ROLE_DOCTOR), (req: Request, res: Response) => {

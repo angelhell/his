@@ -1,5 +1,8 @@
 import bcrypt from 'bcryptjs';
 import {
+  Appointment,
+  AppointmentStatus,
+  AppointmentType,
   Insurance,
   LevelOfCareer,
   Medicine,
@@ -19,6 +22,7 @@ import {
   UserRole,
 } from './entities.js';
 import {
+  appointmentDao,
   medicineDao,
   patientDao,
   patientFolderDao,
@@ -38,12 +42,22 @@ export interface EnrichedPrescription extends Prescription {
   patientIdCode: string;
 }
 
+export interface EnrichedAppointment extends Appointment {
+  patientName: string;
+  patientIdCode: string;
+  doctorName: string;
+  folderId: number;
+}
+
 export interface EnrichedPatientFolder extends PatientFolder {
   patient: Patient | null;
   patientName: string;
   oncologistName: string;
   activePrescriptionCount: number;
   prescriptionCount: number;
+  appointmentCount: number;
+  upcomingAppointmentCount: number;
+  nextAppointment: { date: string; time: string; type: AppointmentType } | null;
 }
 
 const SALT_ROUNDS = 10;
@@ -52,25 +66,71 @@ export function getEnumValues<T extends Record<string, string>>(e: T): string[] 
   return Object.values(e);
 }
 
+function getDoctorLabel(doctorId: number): string {
+  const doctor = userDao.findById(doctorId);
+  if (doctor && 'name' in doctor && 'surname' in doctor) {
+    return `Dr. ${(doctor as Oncologist | Surgeon).name} ${(doctor as Oncologist | Surgeon).surname}`;
+  }
+  return doctor ? doctor.username : 'Unknown';
+}
+
+function compareAppointmentsAsc(a: Appointment, b: Appointment): number {
+  const keyA = `${a.scheduledDate}T${a.scheduledTime}`;
+  const keyB = `${b.scheduledDate}T${b.scheduledTime}`;
+  return keyA.localeCompare(keyB);
+}
+
+function compareAppointmentsDesc(a: Appointment, b: Appointment): number {
+  return compareAppointmentsAsc(b, a);
+}
+
+function hasScheduleConflict(
+  doctorId: number,
+  scheduledDate: string,
+  scheduledTime: string,
+  excludeAppointmentId?: number
+): boolean {
+  return appointmentDao.findByDoctorId(doctorId).some(
+    (appt) =>
+      appt.id !== excludeAppointmentId &&
+      appt.status === AppointmentStatus.SCHEDULED &&
+      appt.scheduledDate === scheduledDate &&
+      appt.scheduledTime === scheduledTime
+  );
+}
+
+function isValidDateString(value: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value);
+}
+
+function isValidTimeString(value: string): boolean {
+  return /^\d{2}:\d{2}$/.test(value);
+}
+
 function enrichPrescription(rx: Prescription): EnrichedPrescription {
   const medicine = medicineDao.findById(rx.medicineId);
-  const doctor = userDao.findById(rx.prescribedByDoctorId);
   const folder = patientFolderDao.findById(rx.patientFolderId);
   const patient = folder ? patientDao.getPatient(folder.patientIdCode) : null;
-  const doctorLabel =
-    doctor && 'name' in doctor && 'surname' in doctor
-      ? `Dr. ${(doctor as Oncologist | Surgeon).name} ${(doctor as Oncologist | Surgeon).surname}`
-      : doctor
-        ? doctor.username
-        : 'Unknown';
 
   return {
     ...rx,
     medicineName: medicine ? medicine.name : `Medicine #${rx.medicineId}`,
     pharmCompany: medicine ? medicine.pharmCompany : '—',
-    prescribedByName: doctorLabel,
+    prescribedByName: getDoctorLabel(rx.prescribedByDoctorId),
     patientName: patient ? `${patient.name} ${patient.surname}` : 'Unknown',
     patientIdCode: patient ? patient.idCode : folder?.patientIdCode ?? '—',
+  };
+}
+
+function enrichAppointment(appt: Appointment): EnrichedAppointment {
+  const folder = patientFolderDao.findById(appt.patientFolderId);
+  const patient = folder ? patientDao.getPatient(folder.patientIdCode) : null;
+  return {
+    ...appt,
+    patientName: patient ? `${patient.name} ${patient.surname}` : folder?.patientIdCode ?? 'Unknown',
+    patientIdCode: patient ? patient.idCode : folder?.patientIdCode ?? '—',
+    doctorName: getDoctorLabel(appt.doctorId),
+    folderId: appt.patientFolderId,
   };
 }
 
@@ -81,6 +141,11 @@ function enrichFolder(folder: PatientFolder): EnrichedPatientFolder {
       ? userDao.findOncologistById(folder.specialistOncologistId)
       : null;
   const rxs = prescriptionDao.findByFolderId(folder.id);
+  const appts = appointmentDao.findByFolderId(folder.id);
+  const upcoming = appts
+    .filter((a) => a.status === AppointmentStatus.SCHEDULED)
+    .sort(compareAppointmentsAsc);
+
   return {
     ...folder,
     patient,
@@ -90,7 +155,37 @@ function enrichFolder(folder: PatientFolder): EnrichedPatientFolder {
       : 'Unassigned',
     activePrescriptionCount: rxs.filter((r) => r.status === PrescriptionStatus.ACTIVE).length,
     prescriptionCount: rxs.length,
+    appointmentCount: appts.length,
+    upcomingAppointmentCount: upcoming.length,
+    nextAppointment: upcoming.length
+      ? {
+          date: upcoming[0].scheduledDate,
+          time: upcoming[0].scheduledTime,
+          type: upcoming[0].type,
+        }
+      : null,
   };
+}
+
+function reassignFolderAndScheduledVisits(folder: PatientFolder, newOncologistId: number): number {
+  const previousId = folder.specialistOncologistId;
+  patientFolderDao.save({
+    ...folder,
+    specialistOncologistId: newOncologistId,
+  });
+  if (previousId === newOncologistId) return 0;
+
+  let movedAppointments = 0;
+  for (const appt of appointmentDao.findByFolderId(folder.id)) {
+    if (appt.status === AppointmentStatus.SCHEDULED && appt.doctorId === previousId) {
+      appointmentDao.save({
+        ...appt,
+        doctorId: newOncologistId,
+      });
+      movedAppointments++;
+    }
+  }
+  return movedAppointments;
 }
 
 export const userController = {
@@ -296,6 +391,23 @@ export const adminController = {
     return patientFolderDao.listAll().map(enrichFolder);
   },
 
+  reassignFolderOncologist(folderId: number, oncologistId: number): ActionResult {
+    const folder = patientFolderDao.findById(folderId);
+    if (!folder) {
+      return { ok: false, error: `Patient folder #${folderId} was not found.` };
+    }
+    const oncologist = userDao.findOncologistById(oncologistId);
+    if (!oncologist) {
+      return { ok: false, error: 'Please select a valid oncologist.' };
+    }
+    const moved = reassignFolderAndScheduledVisits(folder, oncologist.id);
+    const note = moved > 0 ? ` ${moved} scheduled appointment(s) moved as well.` : '';
+    return {
+      ok: true,
+      message: `Folder #${folderId} assigned to Dr. ${oncologist.name} ${oncologist.surname}.${note}`,
+    };
+  },
+
   deletePatientFolder(patientFolderId: number): ActionResult {
     if (!Number.isInteger(patientFolderId) || patientFolderId <= 0) {
       return { ok: false, error: 'Invalid patient folder ID.' };
@@ -304,7 +416,10 @@ export const adminController = {
     if (!deleted) {
       return { ok: false, error: `Patient folder #${patientFolderId} was not found.` };
     }
-    return { ok: true, message: `Patient folder #${patientFolderId} and linked prescriptions removed.` };
+    return {
+      ok: true,
+      message: `Patient folder #${patientFolderId}, linked prescriptions, and appointments removed.`,
+    };
   },
 };
 
@@ -314,6 +429,7 @@ export const receptionistController = {
       folder: EnrichedPatientFolder | null;
       oncologistName: string;
       activePrescriptionCount: number;
+      upcomingAppointmentCount: number;
     }
   > {
     return patientDao.listPatients().map((patient) => {
@@ -325,6 +441,7 @@ export const receptionistController = {
         folder,
         oncologistName: folder ? folder.oncologistName : '—',
         activePrescriptionCount: folder ? folder.activePrescriptionCount : 0,
+        upcomingAppointmentCount: folder ? folder.upcomingAppointmentCount : 0,
       };
     });
   },
@@ -333,6 +450,8 @@ export const receptionistController = {
     patient: Patient;
     folder: EnrichedPatientFolder | null;
     prescriptions: EnrichedPrescription[];
+    appointments: EnrichedAppointment[];
+    oncologists: SafeOncologist[];
   } | null {
     const patient = patientDao.getPatient(idCode);
     if (!patient) return null;
@@ -342,17 +461,42 @@ export const receptionistController = {
     const prescriptions = rawFolder
       ? prescriptionDao.findByFolderId(rawFolder.id).map(enrichPrescription)
       : [];
-    return { patient, folder, prescriptions };
+    const appointments = rawFolder
+      ? appointmentDao
+          .findByFolderId(rawFolder.id)
+          .sort(compareAppointmentsDesc)
+          .map(enrichAppointment)
+      : [];
+    return {
+      patient,
+      folder,
+      prescriptions,
+      appointments,
+      oncologists: adminController.listOncologists(),
+    };
   },
 
   listOncologists(): SafeOncologist[] {
     return adminController.listOncologists();
   },
 
+  listAppointments(): EnrichedAppointment[] {
+    return appointmentDao
+      .listAll()
+      .sort(compareAppointmentsAsc)
+      .map(enrichAppointment);
+  },
+
   countActivePrescriptions(): number {
     return prescriptionDao
       .listAll()
       .filter((rx) => rx.status === PrescriptionStatus.ACTIVE).length;
+  },
+
+  countScheduledAppointments(): number {
+    return appointmentDao
+      .listAll()
+      .filter((a) => a.status === AppointmentStatus.SCHEDULED).length;
   },
 
   openNewPatientFolder(params: {
@@ -434,6 +578,225 @@ export const receptionistController = {
       data: { patient, folder },
     };
   },
+
+  updatePatient(params: {
+    idCode: string;
+    name: string;
+    surname: string;
+    birthDate: string;
+    insuranceType: 'PRIVATE' | 'NATIONAL';
+    insuranceCode: string;
+    insuranceCompanyName: string;
+    firstVisitDate?: string;
+    oncologistId?: number;
+  }): ActionResult<Patient> {
+    const patient = patientDao.getPatient(params.idCode);
+    if (!patient) {
+      return { ok: false, error: 'Patient not found.' };
+    }
+    const name = params.name.trim();
+    const surname = params.surname.trim();
+    const birthDate = params.birthDate.trim();
+    const privateCode = params.insuranceCode.trim();
+    const privateCompany = params.insuranceCompanyName.trim();
+
+    if (!name || !surname || !birthDate) {
+      return { ok: false, error: 'First name, surname, and birth date are required.' };
+    }
+
+    let insurance: Insurance;
+    if (params.insuranceType === 'PRIVATE') {
+      if (!privateCode || !privateCompany) {
+        return {
+          ok: false,
+          error: 'Private insurance requires both a Policy Code and an Insurance Company.',
+        };
+      }
+      insurance = {
+        type: 'PRIVATE',
+        insuranceCode: privateCode,
+        companyName: privateCompany,
+        patientIdCode: patient.idCode,
+      };
+    } else {
+      insurance = {
+        type: 'NATIONAL',
+        insuranceCode: surname + patient.idCode,
+        patientIdCode: patient.idCode,
+      };
+    }
+
+    const updatedPatient: Patient = {
+      ...patient,
+      name,
+      surname,
+      birthDate,
+      insurance,
+    };
+    patientDao.save(updatedPatient);
+
+    let extra = '';
+    if (patient.patientFolderId !== null) {
+      const folder = patientFolderDao.findById(patient.patientFolderId);
+      if (folder) {
+        const nextFirstVisit = params.firstVisitDate?.trim() || folder.firstVisitDate;
+        let nextFolder: PatientFolder = {
+          ...folder,
+          firstVisitDate: nextFirstVisit,
+        };
+        patientFolderDao.save(nextFolder);
+
+        if (params.oncologistId && Number.isInteger(params.oncologistId)) {
+          const oncologist = userDao.findOncologistById(params.oncologistId);
+          if (!oncologist) {
+            return { ok: false, error: 'Please select a valid oncologist to assign.' };
+          }
+          const moved = reassignFolderAndScheduledVisits(nextFolder, oncologist.id);
+          if (folder.specialistOncologistId !== oncologist.id) {
+            extra = ` Reassigned to Dr. ${oncologist.name} ${oncologist.surname}`;
+            if (moved > 0) extra += ` (${moved} scheduled visit(s) moved)`;
+            extra += '.';
+          }
+        }
+      }
+    }
+
+    return {
+      ok: true,
+      message: `Updated record for ${name} ${surname}.${extra}`,
+      data: updatedPatient,
+    };
+  },
+
+  createAppointment(params: {
+    createdByUserId: number;
+    folderId: number;
+    scheduledDate: string;
+    scheduledTime: string;
+    type: AppointmentType;
+    reason: string;
+    visitNotes?: string;
+    status?: AppointmentStatus;
+  }): ActionResult<Appointment> {
+    const folder = patientFolderDao.findById(params.folderId);
+    if (!folder) {
+      return { ok: false, error: 'Selected patient folder was not found.' };
+    }
+    if (folder.specialistOncologistId === null) {
+      return { ok: false, error: 'Assign an oncologist to this folder before scheduling a visit.' };
+    }
+    const scheduledDate = params.scheduledDate.trim();
+    const scheduledTime = params.scheduledTime.trim();
+    const reason = params.reason.trim();
+    if (!isValidDateString(scheduledDate) || !isValidTimeString(scheduledTime)) {
+      return { ok: false, error: 'Please provide a valid date and time.' };
+    }
+    if (!getEnumValues(AppointmentType).includes(params.type)) {
+      return { ok: false, error: 'Please choose a valid appointment type.' };
+    }
+    if (!reason) {
+      return { ok: false, error: 'Please enter a short reason for the visit.' };
+    }
+    const status =
+      params.status && getEnumValues(AppointmentStatus).includes(params.status)
+        ? params.status
+        : AppointmentStatus.SCHEDULED;
+
+    if (
+      status === AppointmentStatus.SCHEDULED &&
+      hasScheduleConflict(folder.specialistOncologistId, scheduledDate, scheduledTime)
+    ) {
+      return {
+        ok: false,
+        error: `${getDoctorLabel(folder.specialistOncologistId)} already has a scheduled visit at ${scheduledDate} ${scheduledTime}.`,
+      };
+    }
+
+    const appt = appointmentDao.save({
+      patientFolderId: folder.id,
+      doctorId: folder.specialistOncologistId,
+      scheduledDate,
+      scheduledTime,
+      type: params.type,
+      reason,
+      visitNotes: (params.visitNotes ?? '').trim(),
+      status,
+      createdByUserId: params.createdByUserId,
+    });
+
+    return {
+      ok: true,
+      message: `Scheduled ${appt.scheduledDate} at ${appt.scheduledTime} with ${getDoctorLabel(appt.doctorId)}.`,
+      data: appt,
+    };
+  },
+
+  updateAppointmentStatus(appointmentId: number, status: AppointmentStatus): ActionResult<Appointment> {
+    const appt = appointmentDao.findById(appointmentId);
+    if (!appt) {
+      return { ok: false, error: 'Appointment not found.' };
+    }
+    if (!getEnumValues(AppointmentStatus).includes(status)) {
+      return { ok: false, error: 'Invalid appointment status.' };
+    }
+    if (
+      status === AppointmentStatus.SCHEDULED &&
+      hasScheduleConflict(appt.doctorId, appt.scheduledDate, appt.scheduledTime, appt.id)
+    ) {
+      return {
+        ok: false,
+        error: `${getDoctorLabel(appt.doctorId)} already has another scheduled visit at that slot.`,
+      };
+    }
+    const updated = appointmentDao.save({ ...appt, status });
+    return {
+      ok: true,
+      message: `Appointment #${appt.id} updated to ${status.toLowerCase().replace('_', ' ')}.`,
+      data: updated,
+    };
+  },
+
+  rescheduleAppointment(params: {
+    appointmentId: number;
+    scheduledDate: string;
+    scheduledTime: string;
+  }): ActionResult<Appointment> {
+    const appt = appointmentDao.findById(params.appointmentId);
+    if (!appt) {
+      return { ok: false, error: 'Appointment not found.' };
+    }
+    const scheduledDate = params.scheduledDate.trim();
+    const scheduledTime = params.scheduledTime.trim();
+    if (!isValidDateString(scheduledDate) || !isValidTimeString(scheduledTime)) {
+      return { ok: false, error: 'Please provide a valid date and time.' };
+    }
+    if (hasScheduleConflict(appt.doctorId, scheduledDate, scheduledTime, appt.id)) {
+      return {
+        ok: false,
+        error: `${getDoctorLabel(appt.doctorId)} already has a scheduled visit at ${scheduledDate} ${scheduledTime}.`,
+      };
+    }
+    const updated = appointmentDao.save({
+      ...appt,
+      scheduledDate,
+      scheduledTime,
+      status: AppointmentStatus.SCHEDULED,
+    });
+    return {
+      ok: true,
+      message: `Rescheduled appointment #${appt.id} to ${scheduledDate} at ${scheduledTime}.`,
+      data: updated,
+    };
+  },
+
+  deleteAppointment(appointmentId: number): ActionResult {
+    const appt = appointmentDao.findById(appointmentId);
+    if (!appt) {
+      return { ok: false, error: 'Appointment not found.' };
+    }
+    appointmentDao.delete(appointmentId);
+    return { ok: true, message: `Appointment #${appointmentId} removed.` };
+  },
 };
 
 export const doctorController = {
@@ -472,16 +835,25 @@ export const doctorController = {
   getPatientFolderDetail(
     doctorUserId: number,
     folderId: number
-  ): { folder: EnrichedPatientFolder; prescriptions: EnrichedPrescription[] } | null {
+  ): {
+    folder: EnrichedPatientFolder;
+    prescriptions: EnrichedPrescription[];
+    appointments: EnrichedAppointment[];
+  } | null {
     const raw = patientFolderDao.findById(folderId);
     if (!raw || raw.specialistOncologistId !== doctorUserId) return null;
     const prescriptions = prescriptionDao
       .findByFolderId(raw.id)
       .map(enrichPrescription)
       .sort((a, b) => b.id - a.id);
+    const appointments = appointmentDao
+      .findByFolderId(raw.id)
+      .sort(compareAppointmentsDesc)
+      .map(enrichAppointment);
     return {
       folder: enrichFolder(raw),
       prescriptions,
+      appointments,
     };
   },
 
@@ -494,6 +866,77 @@ export const doctorController = {
       .filter((rx) => folderIds.has(rx.patientFolderId) || rx.prescribedByDoctorId === doctorUserId)
       .map(enrichPrescription)
       .sort((a, b) => b.id - a.id);
+  },
+
+  listAppointmentsForDoctor(doctorUserId: number): EnrichedAppointment[] {
+    const folderIds = new Set(
+      patientFolderDao.findPatientFoldersByOncologist(doctorUserId).map((f) => f.id)
+    );
+    return appointmentDao
+      .listAll()
+      .filter((a) => folderIds.has(a.patientFolderId) || a.doctorId === doctorUserId)
+      .sort(compareAppointmentsAsc)
+      .map(enrichAppointment);
+  },
+
+  createAppointment(params: {
+    doctorUserId: number;
+    folderId: number;
+    scheduledDate: string;
+    scheduledTime: string;
+    type: AppointmentType;
+    reason: string;
+    visitNotes?: string;
+    status?: AppointmentStatus;
+  }): ActionResult<Appointment> {
+    const folder = patientFolderDao.findById(params.folderId);
+    if (!folder || folder.specialistOncologistId !== params.doctorUserId) {
+      return { ok: false, error: 'You can only schedule visits for your assigned patient folders.' };
+    }
+    return receptionistController.createAppointment({
+      createdByUserId: params.doctorUserId,
+      folderId: params.folderId,
+      scheduledDate: params.scheduledDate,
+      scheduledTime: params.scheduledTime,
+      type: params.type,
+      reason: params.reason,
+      visitNotes: params.visitNotes,
+      status: params.status,
+    });
+  },
+
+  updateAppointmentDetails(params: {
+    doctorUserId: number;
+    appointmentId: number;
+    status: AppointmentStatus;
+    visitNotes: string;
+  }): ActionResult<Appointment> {
+    const appt = appointmentDao.findById(params.appointmentId);
+    if (!appt) {
+      return { ok: false, error: 'Appointment not found.' };
+    }
+    const folder = patientFolderDao.findById(appt.patientFolderId);
+    if (appt.doctorId !== params.doctorUserId && folder?.specialistOncologistId !== params.doctorUserId) {
+      return { ok: false, error: 'You are not authorized to update this visit.' };
+    }
+    if (!getEnumValues(AppointmentStatus).includes(params.status)) {
+      return { ok: false, error: 'Invalid appointment status.' };
+    }
+    if (
+      params.status === AppointmentStatus.SCHEDULED &&
+      hasScheduleConflict(appt.doctorId, appt.scheduledDate, appt.scheduledTime, appt.id)
+    ) {
+      return {
+        ok: false,
+        error: 'You already have another scheduled appointment at that date and time.',
+      };
+    }
+    const updated = appointmentDao.save({
+      ...appt,
+      status: params.status,
+      visitNotes: params.visitNotes.trim(),
+    });
+    return { ok: true, message: `Visit #${appt.id} updated.`, data: updated };
   },
 
   addTestsAndAnamnesisToPatientFolder(params: {

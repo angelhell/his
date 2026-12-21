@@ -1,0 +1,161 @@
+<%- include('partials/header') %>
+
+<div class="page-header">
+  <div>
+    <h1>Appointments</h1>
+    <p class="page-subtitle">Manage your upcoming schedule, record visit notes, and book follow-up consultations.</p>
+  </div>
+</div>
+
+<div class="grid-main-side">
+  <section class="panel">
+    <div class="panel-header">
+      <h2>My Schedule</h2>
+      <span class="panel-meta tabular" id="doc-appt-count"><%= appointments.length %> shown</span>
+    </div>
+
+    <div class="toolbar">
+      <input
+        type="search"
+        id="doc-appt-search"
+        class="search-input"
+        placeholder="Search patient or visit reason..."
+        oninput="filterDocAppts()"
+        aria-label="Search appointments"
+      />
+      <div class="segmented" role="group" aria-label="Filter appointments by status">
+        <button type="button" class="active" data-status="ALL" onclick="setDocApptStatus(this)">All</button>
+        <button type="button" data-status="SCHEDULED" onclick="setDocApptStatus(this)">Scheduled</button>
+        <button type="button" data-status="COMPLETED" onclick="setDocApptStatus(this)">Completed</button>
+        <button type="button" data-status="CANCELLED" onclick="setDocApptStatus(this)">Cancelled</button>
+      </div>
+    </div>
+
+    <% if (appointments.length === 0) { %>
+      <div class="empty-state"><strong>No appointments scheduled</strong>Use the form to book a follow-up visit for an assigned patient.</div>
+    <% } else { %>
+      <ul class="timeline-list" id="doc-appt-list">
+        <% appointments.forEach(function(appt) { %>
+          <li
+            class="timeline-item"
+            data-status="<%= appt.status %>"
+            data-search="<%= (appt.patientName + ' ' + appt.patientIdCode + ' ' + appt.reason + ' ' + formatEnumLabel(appt.type) + ' ' + appt.visitNotes).toLowerCase() %>"
+          >
+            <div class="timeline-when">
+              <div><%= appt.scheduledDate %></div>
+              <div class="timeline-time"><%= appt.scheduledTime %></div>
+            </div>
+            <div>
+              <div class="timeline-head">
+                <span class="timeline-title">
+                  <a href="/doctor/folders/<%= appt.patientFolderId %>#timeline"><%= appt.patientName %></a>
+                  <span class="meta-sep">·</span>
+                  <%= formatEnumLabel(appt.type) %>
+                </span>
+                <span class="status-<%= appt.status.toLowerCase() %>"><%= formatEnumLabel(appt.status) %></span>
+              </div>
+              <p class="timeline-reason"><span class="mono"><%= appt.patientIdCode %></span> <span class="meta-sep">·</span> <%= appt.reason %></p>
+              <form method="POST" action="/doctor/appointments/<%= appt.id %>/update">
+                <input type="hidden" name="returnTo" value="/doctor/appointments" />
+                <textarea
+                  name="visitNotes"
+                  style="min-height: 54px; font-size: 13px; margin-bottom: 8px;"
+                  placeholder="Record clinical observations from this visit..."
+                ><%= appt.visitNotes %></textarea>
+                <div class="compact-form">
+                  <select name="status" aria-label="Status for visit <%= appt.id %>">
+                    <% appointmentStatuses.forEach(function(s) { %>
+                      <option value="<%= s %>" <%= appt.status === s ? 'selected' : '' %>><%= formatEnumLabel(s) %></option>
+                    <% }); %>
+                  </select>
+                  <button type="submit" class="secondary btn-compact">Save Visit</button>
+                </div>
+              </form>
+            </div>
+          </li>
+        <% }); %>
+      </ul>
+    <% } %>
+  </section>
+
+  <section class="panel">
+    <div class="panel-header">
+      <h2>Schedule Follow-Up</h2>
+    </div>
+    <% if (patientFolders.length === 0) { %>
+      <p class="field-hint" style="margin-top: 0;">You need at least one assigned patient folder to schedule a visit.</p>
+    <% } else { %>
+      <form id="doc-sched-form" method="POST" action="/doctor/folders/<%= patientFolders[0].id %>/appointments" onsubmit="updateDocApptAction()">
+        <input type="hidden" name="returnTo" value="/doctor/appointments" />
+
+        <label for="doc-sched-folder">Patient Folder</label>
+        <select id="doc-sched-folder" onchange="updateDocApptAction()" required>
+          <% patientFolders.forEach(function(f) { %>
+            <option value="<%= f.id %>"><%= f.patientName %> · <%= f.patientIdCode %></option>
+          <% }); %>
+        </select>
+
+        <div class="form-row">
+          <div>
+            <label for="doc-sched-date">Date</label>
+            <input id="doc-sched-date" name="scheduledDate" type="date" value="<%= today %>" required />
+          </div>
+          <div>
+            <label for="doc-sched-time">Time</label>
+            <input id="doc-sched-time" name="scheduledTime" type="time" value="10:30" required />
+          </div>
+        </div>
+
+        <label for="doc-sched-type">Visit Type</label>
+        <select id="doc-sched-type" name="type" required>
+          <% appointmentTypes.forEach(function(t) { %>
+            <option value="<%= t %>" <%= t === 'FOLLOW_UP' ? 'selected' : '' %>><%= formatEnumLabel(t) %></option>
+          <% }); %>
+        </select>
+
+        <label for="doc-sched-reason">Reason</label>
+        <input id="doc-sched-reason" name="reason" type="text" placeholder="e.g. Lab review & symptom check" required />
+
+        <button type="submit" style="width: 100%;">Schedule Visit</button>
+      </form>
+    <% } %>
+  </section>
+</div>
+
+<script>
+  var currentDocApptStatus = 'ALL';
+
+  function setDocApptStatus(btn) {
+    currentDocApptStatus = btn.dataset.status;
+    var buttons = btn.parentElement.querySelectorAll('button');
+    for (var i = 0; i < buttons.length; i++) buttons[i].classList.remove('active');
+    btn.classList.add('active');
+    filterDocAppts();
+  }
+
+  function filterDocAppts() {
+    var query = (document.getElementById('doc-appt-search').value || '').trim().toLowerCase();
+    var items = document.querySelectorAll('#doc-appt-list .timeline-item');
+    var shown = 0;
+    for (var i = 0; i < items.length; i++) {
+      var item = items[i];
+      var matchStatus = currentDocApptStatus === 'ALL' || item.dataset.status === currentDocApptStatus;
+      var matchQuery = !query || item.dataset.search.indexOf(query) !== -1;
+      var visible = matchStatus && matchQuery;
+      item.classList.toggle('hidden', !visible);
+      if (visible) shown++;
+    }
+    var countEl = document.getElementById('doc-appt-count');
+    if (countEl) countEl.textContent = shown + ' shown';
+  }
+
+  function updateDocApptAction() {
+    var sel = document.getElementById('doc-sched-folder');
+    var form = document.getElementById('doc-sched-form');
+    if (sel && form) {
+      form.action = '/doctor/folders/' + encodeURIComponent(sel.value) + '/appointments';
+    }
+  }
+</script>
+
+<%- include('partials/footer') %>

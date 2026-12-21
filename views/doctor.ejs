@@ -3,7 +3,7 @@
 <div class="page-header">
   <div>
     <h1>Patient Folders</h1>
-    <p class="page-subtitle">Open any assigned folder to update anamnesis notes, log outside tests, or issue prescriptions.</p>
+    <p class="page-subtitle">Open any assigned folder to update anamnesis notes, log outside tests, manage visit timelines, or issue prescriptions.</p>
   </div>
 </div>
 
@@ -14,6 +14,11 @@
     <p class="kpi-note">Active patient charts</p>
   </div>
   <div class="kpi-cell">
+    <p class="kpi-label">Upcoming Visits</p>
+    <p class="kpi-value"><%= upcomingVisitCount %></p>
+    <p class="kpi-note"><a href="/doctor/appointments">Open schedule</a></p>
+  </div>
+  <div class="kpi-cell">
     <p class="kpi-label">Active Prescriptions</p>
     <p class="kpi-value"><%= activeRxCount %></p>
     <p class="kpi-note"><a href="/doctor/prescriptions">View all prescriptions</a></p>
@@ -21,12 +26,7 @@
   <div class="kpi-cell">
     <p class="kpi-label">Outside Tests</p>
     <p class="kpi-value"><%= totalTests %></p>
-    <p class="kpi-note">Catalogue entries logged</p>
-  </div>
-  <div class="kpi-cell">
-    <p class="kpi-label">Medicine Catalogue</p>
-    <p class="kpi-value"><%= medicineCount %></p>
-    <p class="kpi-note"><a href="/doctor/medicines">Manage catalogue</a></p>
+    <p class="kpi-note"><a href="/doctor/medicines"><%= medicineCount %> catalogue medicines</a></p>
   </div>
 </section>
 
@@ -62,7 +62,7 @@
         <thead>
           <tr>
             <th>Patient</th>
-            <th>First Visit</th>
+            <th>Next Visit</th>
             <th>Anamnesis Preview</th>
             <th>Outside Tests</th>
             <th class="num">Active Rx</th>
@@ -76,10 +76,17 @@
                 <div class="row-title"><%= f.patientName %></div>
                 <div class="row-sub mono"><%= f.patientIdCode %> · Folder #<%= f.id %></div>
               </td>
-              <td class="mono"><%= f.firstVisitDate %></td>
-              <td style="max-width: 280px; color: var(--text-secondary);">
+              <td>
+                <% if (f.nextAppointment) { %>
+                  <div class="mono"><%= f.nextAppointment.date %> · <%= f.nextAppointment.time %></div>
+                  <div class="row-sub"><%= formatEnumLabel(f.nextAppointment.type) %></div>
+                <% } else { %>
+                  <span style="color: var(--text-muted);">None scheduled</span>
+                <% } %>
+              </td>
+              <td style="max-width: 260px; color: var(--text-secondary);">
                 <% if (f.patientAnamnesis) { %>
-                  <%= f.patientAnamnesis.length > 88 ? f.patientAnamnesis.slice(0, 88) + '…' : f.patientAnamnesis %>
+                  <%= f.patientAnamnesis.length > 84 ? f.patientAnamnesis.slice(0, 84) + '…' : f.patientAnamnesis %>
                 <% } else { %>
                   <span style="color: var(--text-muted);">No notes recorded</span>
                 <% } %>

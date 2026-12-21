@@ -35,8 +35,10 @@
       </dd>
     </div>
     <div class="detail-item">
-      <dt>Policy Code</dt>
-      <dd class="mono"><%= folder.patient ? folder.patient.insurance.insuranceCode : '—' %></dd>
+      <dt>Next Visit</dt>
+      <dd class="mono">
+        <%= folder.nextAppointment ? folder.nextAppointment.date + ' ' + folder.nextAppointment.time : 'None scheduled' %>
+      </dd>
     </div>
     <div class="detail-item">
       <dt>Active Prescriptions</dt>
@@ -68,6 +70,86 @@
       <button type="submit">Save Clinical Notes</button>
     </div>
   </form>
+</section>
+
+<section class="panel" id="timeline">
+  <div class="panel-header">
+    <h2>Visit Timeline</h2>
+    <span class="panel-meta tabular"><%= appointments.length %> visit(s)</span>
+  </div>
+
+  <% if (appointments.length === 0) { %>
+    <div class="empty-state"><strong>No visits recorded yet</strong>Schedule a follow-up visit below to start this patient's timeline.</div>
+  <% } else { %>
+    <ul class="timeline-list">
+      <% appointments.forEach(function(appt) { %>
+        <li class="timeline-item">
+          <div class="timeline-when">
+            <div><%= appt.scheduledDate %></div>
+            <div class="timeline-time"><%= appt.scheduledTime %></div>
+          </div>
+          <div>
+            <div class="timeline-head">
+              <span class="timeline-title"><%= formatEnumLabel(appt.type) %></span>
+              <span class="status-<%= appt.status.toLowerCase() %>"><%= formatEnumLabel(appt.status) %></span>
+            </div>
+            <p class="timeline-reason"><%= appt.reason %></p>
+            <% if (appt.visitNotes) { %>
+              <div class="timeline-notes print-only"><%= appt.visitNotes %></div>
+            <% } %>
+            <form method="POST" action="/doctor/appointments/<%= appt.id %>/update" class="no-print" style="margin-top: 8px;">
+              <input type="hidden" name="returnTo" value="/doctor/folders/<%= folder.id %>#timeline" />
+              <div class="form-row" style="align-items: start;">
+                <div>
+                  <textarea
+                    name="visitNotes"
+                    style="min-height: 54px; font-size: 13px;"
+                    placeholder="Add or update clinical visit notes..."
+                  ><%= appt.visitNotes %></textarea>
+                </div>
+                <div class="compact-form">
+                  <select name="status" aria-label="Visit status">
+                    <% appointmentStatuses.forEach(function(s) { %>
+                      <option value="<%= s %>" <%= appt.status === s ? 'selected' : '' %>><%= formatEnumLabel(s) %></option>
+                    <% }); %>
+                  </select>
+                  <button type="submit" class="secondary btn-compact">Update Visit</button>
+                </div>
+              </div>
+            </form>
+          </div>
+        </li>
+      <% }); %>
+    </ul>
+  <% } %>
+
+  <div class="no-print" style="margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--border);">
+    <h3 style="font-size: 14.5px; margin: 0 0 12px;">Schedule Follow-Up Visit</h3>
+    <form method="POST" action="/doctor/folders/<%= folder.id %>/appointments">
+      <input type="hidden" name="returnTo" value="/doctor/folders/<%= folder.id %>#timeline" />
+      <div class="form-row-3">
+        <div>
+          <label for="fu-date">Date</label>
+          <input id="fu-date" name="scheduledDate" type="date" value="<%= today %>" required />
+        </div>
+        <div>
+          <label for="fu-time">Time</label>
+          <input id="fu-time" name="scheduledTime" type="time" value="10:00" required />
+        </div>
+        <div>
+          <label for="fu-type">Visit Type</label>
+          <select id="fu-type" name="type" required>
+            <% appointmentTypes.forEach(function(t) { %>
+              <option value="<%= t %>" <%= t === 'FOLLOW_UP' ? 'selected' : '' %>><%= formatEnumLabel(t) %></option>
+            <% }); %>
+          </select>
+        </div>
+      </div>
+      <label for="fu-reason">Reason</label>
+      <input id="fu-reason" name="reason" type="text" placeholder="e.g. Review blood counts and infusion tolerance" required />
+      <button type="submit" class="secondary" style="margin-top: 12px;">Schedule Follow-Up</button>
+    </form>
+  </div>
 </section>
 
 <section class="panel" id="prescriptions">

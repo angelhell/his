@@ -35,6 +35,21 @@ export enum PrescriptionStatus {
   DISCONTINUED = 'DISCONTINUED',
 }
 
+export enum AppointmentStatus {
+  SCHEDULED = 'SCHEDULED',
+  COMPLETED = 'COMPLETED',
+  CANCELLED = 'CANCELLED',
+  NO_SHOW = 'NO_SHOW',
+}
+
+export enum AppointmentType {
+  INITIAL_CONSULTATION = 'INITIAL_CONSULTATION',
+  FOLLOW_UP = 'FOLLOW_UP',
+  INFUSION_SESSION = 'INFUSION_SESSION',
+  LAB_REVIEW = 'LAB_REVIEW',
+  POST_OP_CHECK = 'POST_OP_CHECK',
+}
+
 export interface User {
   id: number;
   username: string;
@@ -112,6 +127,19 @@ export interface Prescription {
   prescribedAt: string;
 }
 
+export interface Appointment {
+  id: number;
+  patientFolderId: number;
+  doctorId: number;
+  scheduledDate: string;
+  scheduledTime: string;
+  type: AppointmentType;
+  reason: string;
+  visitNotes: string;
+  status: AppointmentStatus;
+  createdByUserId: number;
+}
+
 export type SafeUser = Omit<User, 'passwordHash'>;
 export type SafeOncologist = Omit<Oncologist, 'passwordHash'>;
 export type SafeSurgeon = Omit<Surgeon, 'passwordHash'>;
@@ -136,6 +164,7 @@ export function formatEnumLabel(value: string): string {
     .replace(/^DOCTOR_TYPE_/, '')
     .replace(/^SURGEON_TYPE_/, '');
   if (cleaned === 'HERMATOLOGIST') return 'Hematologist';
+  if (cleaned === 'NO_SHOW') return 'No Show';
   return cleaned
     .toLowerCase()
     .split('_')

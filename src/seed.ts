@@ -1,4 +1,6 @@
 import {
+  AppointmentStatus,
+  AppointmentType,
   LevelOfCareer,
   OncologistType,
   PrescriptionStatus,
@@ -19,13 +21,24 @@ export const DEMO_ACCOUNTS = [
   { roleLabel: 'Doctor (Oncologist)', username: 'doctor', password: 'password123', role: UserRole.ROLE_DOCTOR },
 ];
 
+function dateOffset(daysFromToday: number): string {
+  const d = new Date();
+  d.setUTCDate(d.getUTCDate() + daysFromToday);
+  return d.toISOString().slice(0, 10);
+}
+
 export async function seedDemoData(): Promise<void> {
   if (userDao.findByUsername('admin')) return;
 
   await userController.register('admin', 'password123', UserRole.ROLE_ADMIN, {
     allowAdmin: true,
   });
-  await userController.register('receptionist', 'password123', UserRole.ROLE_RECEPTIONIST);
+  const receptionistRes = await userController.register(
+    'receptionist',
+    'password123',
+    UserRole.ROLE_RECEPTIONIST
+  );
+  const receptionistId = receptionistRes.ok && receptionistRes.data ? receptionistRes.data.id : 1;
 
   const elena = await adminController.addNewOncologist({
     username: 'doctor',
@@ -84,7 +97,7 @@ export async function seedDemoData(): Promise<void> {
     insuranceType: 'PRIVATE',
     patientInsuranceCode: 'ALZ-88412',
     patientInsuranceCompanyName: 'Allianz Care',
-    patientFirstVisitDate: '2026-10-14',
+    patientFirstVisitDate: dateOffset(-45),
     oncologistId: elenaId,
   });
 
@@ -96,7 +109,7 @@ export async function seedDemoData(): Promise<void> {
     insuranceType: 'NATIONAL',
     patientInsuranceCode: '',
     patientInsuranceCompanyName: '',
-    patientFirstVisitDate: '2026-11-02',
+    patientFirstVisitDate: dateOffset(-32),
     oncologistId: elenaId,
   });
 
@@ -108,7 +121,7 @@ export async function seedDemoData(): Promise<void> {
     insuranceType: 'PRIVATE',
     patientInsuranceCode: 'BUP-55209',
     patientInsuranceCompanyName: 'Bupa Global',
-    patientFirstVisitDate: '2026-11-19',
+    patientFirstVisitDate: dateOffset(-12),
     oncologistId: elenaId,
   });
 
@@ -120,7 +133,7 @@ export async function seedDemoData(): Promise<void> {
     insuranceType: 'NATIONAL',
     patientInsuranceCode: '',
     patientInsuranceCompanyName: '',
-    patientFirstVisitDate: '2026-12-01',
+    patientFirstVisitDate: dateOffset(-18),
     oncologistId: rohanId,
   });
 
@@ -141,7 +154,7 @@ export async function seedDemoData(): Promise<void> {
         frequency: 'Every 21 days',
         duration: '4 cycles',
         notes: 'Administer with premedication protocol; monitor peripheral neuropathy.',
-        prescribedAt: '2026-10-20',
+        prescribedAt: dateOffset(-35),
         status: PrescriptionStatus.ACTIVE,
       });
     }
@@ -154,10 +167,44 @@ export async function seedDemoData(): Promise<void> {
         frequency: 'Twice daily PRN',
         duration: '3 days post-infusion',
         notes: 'Antiemetic support after each infusion session.',
-        prescribedAt: '2026-10-20',
+        prescribedAt: dateOffset(-35),
         status: PrescriptionStatus.ACTIVE,
       });
     }
+
+    // Visit timeline for Claire Mercer
+    receptionistController.createAppointment({
+      createdByUserId: receptionistId,
+      folderId: p1.data.folder.id,
+      scheduledDate: dateOffset(-35),
+      scheduledTime: '09:30',
+      type: AppointmentType.INITIAL_CONSULTATION,
+      reason: 'Post-lumpectomy oncology intake and treatment planning',
+      visitNotes:
+        'Reviewed pathology (PATH-BIO-088) and MRI. Initiated adjuvant Paclitaxel plan; baseline CBC acceptable.',
+      status: AppointmentStatus.COMPLETED,
+    });
+    receptionistController.createAppointment({
+      createdByUserId: receptionistId,
+      folderId: p1.data.folder.id,
+      scheduledDate: dateOffset(-14),
+      scheduledTime: '11:00',
+      type: AppointmentType.INFUSION_SESSION,
+      reason: 'Cycle 1 Paclitaxel infusion and symptom check',
+      visitNotes:
+        'Tolerated infusion well with standard premedication. Mild grade 1 fatigue reported; continue Ondansetron PRN.',
+      status: AppointmentStatus.COMPLETED,
+    });
+    receptionistController.createAppointment({
+      createdByUserId: receptionistId,
+      folderId: p1.data.folder.id,
+      scheduledDate: dateOffset(7),
+      scheduledTime: '10:30',
+      type: AppointmentType.INFUSION_SESSION,
+      reason: 'Cycle 2 Paclitaxel infusion',
+      visitNotes: '',
+      status: AppointmentStatus.SCHEDULED,
+    });
   }
 
   if (p2.ok && p2.data) {
@@ -177,7 +224,7 @@ export async function seedDemoData(): Promise<void> {
         frequency: 'Every 3 weeks',
         duration: '6 cycles',
         notes: 'Check thyroid and liver panels prior to every infusion.',
-        prescribedAt: '2026-11-08',
+        prescribedAt: dateOffset(-24),
         status: PrescriptionStatus.ACTIVE,
       });
     }
@@ -190,10 +237,31 @@ export async function seedDemoData(): Promise<void> {
         frequency: 'Every 21 days',
         duration: '2 cycles',
         notes: 'Prior induction course completed without grade 3 toxicity.',
-        prescribedAt: '2026-09-15',
+        prescribedAt: dateOffset(-60),
         status: PrescriptionStatus.COMPLETED,
       });
     }
+
+    receptionistController.createAppointment({
+      createdByUserId: receptionistId,
+      folderId: p2.data.folder.id,
+      scheduledDate: dateOffset(-21),
+      scheduledTime: '14:00',
+      type: AppointmentType.LAB_REVIEW,
+      reason: 'Renal and thyroid panel clearance before Pembrolizumab',
+      visitNotes: 'eGFR 74, TSH within range. Cleared for immunotherapy cycle.',
+      status: AppointmentStatus.COMPLETED,
+    });
+    receptionistController.createAppointment({
+      createdByUserId: receptionistId,
+      folderId: p2.data.folder.id,
+      scheduledDate: dateOffset(2),
+      scheduledTime: '09:00',
+      type: AppointmentType.FOLLOW_UP,
+      reason: 'CT chest response review and cycle 2 clearance',
+      visitNotes: '',
+      status: AppointmentStatus.SCHEDULED,
+    });
   }
 
   if (p3.ok && p3.data) {
@@ -203,6 +271,27 @@ export async function seedDemoData(): Promise<void> {
       anamnesisInformation:
         'Initial oncology consultation following abnormal lymph node biopsy. Awaiting complete staging PET-CT before finalizing systemic plan.',
       outsideTestsRaw: 'PATH-LN-019, IMG-PET-401',
+    });
+
+    receptionistController.createAppointment({
+      createdByUserId: receptionistId,
+      folderId: p3.data.folder.id,
+      scheduledDate: dateOffset(-5),
+      scheduledTime: '15:30',
+      type: AppointmentType.INITIAL_CONSULTATION,
+      reason: 'Lymph node biopsy review',
+      visitNotes: '',
+      status: AppointmentStatus.CANCELLED,
+    });
+    receptionistController.createAppointment({
+      createdByUserId: receptionistId,
+      folderId: p3.data.folder.id,
+      scheduledDate: dateOffset(0),
+      scheduledTime: '13:30',
+      type: AppointmentType.FOLLOW_UP,
+      reason: 'Rescheduled staging PET-CT consultation',
+      visitNotes: '',
+      status: AppointmentStatus.SCHEDULED,
     });
   }
 
@@ -223,9 +312,30 @@ export async function seedDemoData(): Promise<void> {
         frequency: 'Weekly',
         duration: '6 weeks',
         notes: 'Hydration protocol required pre- and post-infusion.',
-        prescribedAt: '2026-12-04',
+        prescribedAt: dateOffset(-10),
         status: PrescriptionStatus.ACTIVE,
       });
     }
+
+    receptionistController.createAppointment({
+      createdByUserId: receptionistId,
+      folderId: p4.data.folder.id,
+      scheduledDate: dateOffset(-10),
+      scheduledTime: '10:00',
+      type: AppointmentType.INITIAL_CONSULTATION,
+      reason: 'Chemoradiation planning and audiology review',
+      visitNotes: 'Baseline hearing preserved. Hydration schedule documented for weekly Cisplatin.',
+      status: AppointmentStatus.COMPLETED,
+    });
+    receptionistController.createAppointment({
+      createdByUserId: receptionistId,
+      folderId: p4.data.folder.id,
+      scheduledDate: dateOffset(4),
+      scheduledTime: '11:30',
+      type: AppointmentType.LAB_REVIEW,
+      reason: 'Pre-chemoradiation blood count and electrolyte check',
+      visitNotes: '',
+      status: AppointmentStatus.SCHEDULED,
+    });
   }
 }

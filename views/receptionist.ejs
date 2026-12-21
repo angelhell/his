@@ -3,7 +3,7 @@
 <div class="page-header">
   <div>
     <h1>Patients &amp; Intake</h1>
-    <p class="page-subtitle">Register patients, record insurance coverage, and assign an oncologist to open a patient folder.</p>
+    <p class="page-subtitle">Register patients, edit records, reassign oncologists, and schedule visits.</p>
   </div>
 </div>
 
@@ -19,14 +19,14 @@
     <p class="kpi-note">Assigned to specialists</p>
   </div>
   <div class="kpi-cell">
+    <p class="kpi-label">Scheduled Visits</p>
+    <p class="kpi-value"><%= scheduledAppointmentCount %></p>
+    <p class="kpi-note"><a href="/receptionist/appointments">Manage schedule</a></p>
+  </div>
+  <div class="kpi-cell">
     <p class="kpi-label">Active Prescriptions</p>
     <p class="kpi-value"><%= activePrescriptionCount %></p>
     <p class="kpi-note">Across open folders</p>
-  </div>
-  <div class="kpi-cell">
-    <p class="kpi-label">Available Oncologists</p>
-    <p class="kpi-value"><%= oncologists.length %></p>
-    <p class="kpi-note">Ready for assignment</p>
   </div>
 </section>
 
@@ -60,10 +60,9 @@
         <thead>
           <tr>
             <th>Patient</th>
-            <th>Birth Date</th>
             <th>Insurance</th>
-            <th>Folder</th>
             <th>Assigned Oncologist</th>
+            <th>Next Visit</th>
             <th class="num">Active Rx</th>
             <th class="num"></th>
           </tr>
@@ -72,13 +71,12 @@
           <% patients.forEach(function(p) { %>
             <tr
               data-insurance="<%= p.insurance.type %>"
-              data-search="<%= (p.name + ' ' + p.surname + ' ' + p.idCode + ' ' + p.insurance.insuranceCode + ' ' + (p.insurance.type === 'PRIVATE' ? p.insurance.companyName : 'national')).toLowerCase() %>"
+              data-search="<%= (p.name + ' ' + p.surname + ' ' + p.idCode + ' ' + p.oncologistName + ' ' + p.insurance.insuranceCode + ' ' + (p.insurance.type === 'PRIVATE' ? p.insurance.companyName : 'national')).toLowerCase() %>"
             >
               <td>
                 <div class="row-title"><%= p.name %> <%= p.surname %></div>
-                <div class="row-sub mono"><%= p.idCode %></div>
+                <div class="row-sub mono"><%= p.idCode %> · Born <%= p.birthDate %></div>
               </td>
-              <td class="mono"><%= p.birthDate %></td>
               <td>
                 <% if (p.insurance.type === 'PRIVATE') { %>
                   <div><%= p.insurance.companyName %></div>
@@ -89,17 +87,26 @@
                 <% } %>
               </td>
               <td>
-                <% if (p.folder) { %>
-                  <div class="mono">#<%= p.folder.id %></div>
-                  <div class="row-sub mono">First visit <%= p.folder.firstVisitDate %></div>
+                <div><%= p.oncologistName %></div>
+                <div class="row-sub mono">
+                  <% if (p.folder) { %>
+                    Folder #<%= p.folder.id %> · Since <%= p.folder.firstVisitDate %>
+                  <% } else { %>
+                    Folder closed
+                  <% } %>
+                </div>
+              </td>
+              <td>
+                <% if (p.folder && p.folder.nextAppointment) { %>
+                  <div class="mono"><%= p.folder.nextAppointment.date %> · <%= p.folder.nextAppointment.time %></div>
+                  <div class="row-sub"><%= formatEnumLabel(p.folder.nextAppointment.type) %></div>
                 <% } else { %>
-                  <span style="color: var(--err-text);">Closed</span>
+                  <span style="color: var(--text-muted);">None scheduled</span>
                 <% } %>
               </td>
-              <td><%= p.oncologistName %></td>
               <td class="num"><%= p.activePrescriptionCount %></td>
               <td class="num">
-                <a href="/receptionist/patients/<%= encodeURIComponent(p.idCode) %>" class="btn secondary btn-compact">Summary</a>
+                <a href="/receptionist/patients/<%= encodeURIComponent(p.idCode) %>" class="btn secondary btn-compact">Manage</a>
               </td>
             </tr>
           <% }); %>

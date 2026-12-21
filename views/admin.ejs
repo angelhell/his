@@ -217,9 +217,8 @@
             <tr>
               <th>Folder</th>
               <th>Patient</th>
-              <th>First Visit</th>
               <th>Assigned Oncologist</th>
-              <th class="num">Prescriptions</th>
+              <th class="num">Visits / Rx</th>
               <th class="num">Action</th>
             </tr>
           </thead>
@@ -229,11 +228,23 @@
                 <td class="mono">#<%= f.id %></td>
                 <td>
                   <div class="row-title"><%= f.patientName %></div>
-                  <div class="row-sub mono"><%= f.patientIdCode %></div>
+                  <div class="row-sub mono"><%= f.patientIdCode %> · Since <%= f.firstVisitDate %></div>
                 </td>
-                <td class="mono"><%= f.firstVisitDate %></td>
-                <td><%= f.oncologistName %></td>
-                <td class="num"><%= f.activePrescriptionCount %> active / <%= f.prescriptionCount %> total</td>
+                <td>
+                  <form method="POST" action="/admin/patient-folders/<%= f.id %>/reassign" class="compact-form">
+                    <select name="oncologistId" aria-label="Assigned oncologist for folder <%= f.id %>" onchange="this.form.submit()">
+                      <% oncologists.forEach(function(o) { %>
+                        <option value="<%= o.id %>" <%= f.specialistOncologistId === o.id ? 'selected' : '' %>>
+                          Dr. <%= o.name %> <%= o.surname %>
+                        </option>
+                      <% }); %>
+                    </select>
+                  </form>
+                </td>
+                <td class="num">
+                  <div><%= f.upcomingAppointmentCount %> upcoming / <%= f.appointmentCount %> total</div>
+                  <div class="row-sub"><%= f.activePrescriptionCount %> active Rx</div>
+                </td>
                 <td class="num">
                   <div class="inline-actions" style="justify-content: flex-end;">
                     <button
