@@ -16,7 +16,7 @@
   <div class="kpi-cell">
     <p class="kpi-label">Surgeons</p>
     <p class="kpi-value"><%= surgeons.length %></p>
-    <p class="kpi-note">Active surgical roster</p>
+    <p class="kpi-note"><%= openSurgicalCaseCount %> open surgical case(s)</p>
   </div>
   <div class="kpi-cell">
     <p class="kpi-label">Patient Folders</p>
@@ -33,7 +33,9 @@
 <nav class="tab-bar" aria-label="Admin sections">
   <a href="/admin?tab=specialists" class="<%= activeTab === 'specialists' ? 'active' : '' %>">Specialists</a>
   <a href="/admin?tab=folders" class="<%= activeTab === 'folders' ? 'active' : '' %>">Patient Folders</a>
+  <a href="/admin?tab=billing" class="<%= activeTab === 'billing' ? 'active' : '' %>">Billing &amp; Claims</a>
   <a href="/admin?tab=staff" class="<%= activeTab === 'staff' ? 'active' : '' %>">Staff &amp; Access</a>
+  <a href="/admin?tab=audit" class="<%= activeTab === 'audit' ? 'active' : '' %>">Audit Log</a>
 </nav>
 
 <% if (activeTab === 'specialists') { %>
@@ -152,6 +154,7 @@
               <th>Username</th>
               <th>Specialty</th>
               <th>Level</th>
+              <th class="num"></th>
             </tr>
           </thead>
           <tbody>
@@ -162,6 +165,7 @@
                 <td class="mono"><%= o.username %></td>
                 <td><%= formatEnumLabel(o.oncologistType) %></td>
                 <td><%= formatEnumLabel(o.levelOfCareer) %></td>
+                <td class="num"><a href="/admin?tab=staff#user-<%= o.id %>" class="btn secondary btn-compact">Manage</a></td>
               </tr>
             <% }); %>
           </tbody>
@@ -186,6 +190,7 @@
               <th>Specialist</th>
               <th>Username</th>
               <th>Specialty</th>
+              <th class="num"></th>
             </tr>
           </thead>
           <tbody>
@@ -195,6 +200,7 @@
                 <td class="row-title">Dr. <%= s.name %> <%= s.surname %></td>
                 <td class="mono"><%= s.username %></td>
                 <td><%= formatEnumLabel(s.surgeonType) %></td>
+                <td class="num"><a href="/admin?tab=staff#user-<%= s.id %>" class="btn secondary btn-compact">Manage</a></td>
               </tr>
             <% }); %>
           </tbody>
@@ -206,7 +212,10 @@
   <section class="panel">
     <div class="panel-header">
       <h2>All Patient Folders</h2>
-      <span class="panel-meta tabular"><%= patientFolders.length %> active</span>
+      <div class="panel-actions no-print">
+        <span class="panel-meta tabular"><%= patientFolders.length %> active</span>
+        <a href="/admin/reports/folders.csv" class="btn secondary btn-compact">Export CSV</a>
+      </div>
     </div>
     <% if (patientFolders.length === 0) { %>
       <div class="empty-state"><strong>No patient folders</strong>Receptionists create patient folders during intake.</div>
@@ -282,65 +291,460 @@
       form.previousElementSibling.classList.remove('hidden');
     }
   </script>
-<% } else { %>
-  <div class="grid-main-side">
-    <section class="panel">
-      <div class="panel-header">
-        <h2>Staff &amp; Administrator Directory</h2>
-        <span class="panel-meta tabular"><%= users.length %> accounts</span>
+<% } else if (activeTab === 'billing') { %>
+  <section class="panel">
+    <div class="panel-header">
+      <h2>Billing &amp; Insurance Claims Oversight</h2>
+      <div class="panel-actions no-print">
+        <span class="panel-meta tabular" id="admin-claim-count"><%= claims.length %> shown</span>
+        <a href="/admin/reports/billing.csv" class="btn secondary btn-compact">Export CSV</a>
+        <a href="/admin/reports/summary" class="btn secondary btn-compact">Hospital Report</a>
       </div>
+    </div>
+
+    <% if (claims.length === 0) { %>
+      <div class="empty-state"><strong>No billing claims recorded</strong>Claims created by Receptionists will appear here for reconciliation and audit.</div>
+    <% } else { %>
+      <div class="toolbar">
+        <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center; max-width: 100%; flex: 1 1 360px;">
+          <input
+            type="search"
+            id="admin-claim-search"
+            class="search-input"
+            placeholder="Search claim #, patient, payer..."
+            oninput="filterAdminClaims()"
+            aria-label="Search billing claims"
+          />
+          <select id="admin-claim-cat" onchange="filterAdminClaims()" aria-label="Filter billing category" style="width: auto; flex: 0 0 auto;">
+            <option value="ALL">All Categories</option>
+            <% billingCategories.forEach(function(c) { %>
+              <option value="<%= c %>"><%= formatEnumLabel(c) %></option>
+            <% }); %>
+          </select>
+        </div>
+        <div class="segmented" role="group" aria-label="Filter claims by status">
+          <button type="button" class="active" data-status="ALL" onclick="setAdminClaimStatus(this)">All</button>
+          <button type="button" data-status="DENIED" onclick="setAdminClaimStatus(this)">Denied</button>
+          <button type="button" data-status="SUBMITTED" onclick="setAdminClaimStatus(this)">Submitted</button>
+          <button type="button" data-status="DRAFT" onclick="setAdminClaimStatus(this)">Draft</button>
+          <button type="button" data-status="APPROVED" onclick="setAdminClaimStatus(this)">Approved</button>
+          <button type="button" data-status="PAID" onclick="setAdminClaimStatus(this)">Paid</button>
+        </div>
+      </div>
+
       <div class="table-wrap">
         <table>
           <thead>
             <tr>
-              <th>ID</th>
-              <th>Account</th>
-              <th>Username</th>
-              <th>Role</th>
+              <th>Claim #</th>
+              <th>Patient &amp; Service</th>
+              <th>Payer</th>
+              <th class="num">Total</th>
+              <th class="num">Ins. / Patient</th>
+              <th>Status</th>
+              <th class="num no-print">Actions</th>
             </tr>
           </thead>
-          <tbody>
-            <% users.forEach(function(u) { %>
-              <tr>
-                <td class="mono">#<%= u.id %></td>
-                <td class="row-title"><%= u.displayName %></td>
-                <td class="mono"><%= u.username %></td>
+          <tbody id="admin-claim-tbody">
+            <% claims.forEach(function(c) { %>
+              <tr
+                data-admin-claim-row="<%= c.id %>"
+                data-status="<%= c.status %>"
+                data-category="<%= c.category %>"
+                data-search="<%= (c.claimNumber + ' ' + c.patientName + ' ' + c.patientIdCode + ' ' + c.payerLabel + ' ' + c.description).toLowerCase() %>"
+              >
+                <td style="white-space: nowrap;">
+                  <div class="mono" style="font-weight: 500;"><%= c.claimNumber %></div>
+                  <div class="row-sub mono"><%= c.serviceDate %></div>
+                </td>
                 <td>
-                  <%= formatEnumLabel(u.userRole) %><% if (u.doctorKind) { %> <span class="meta-sep">·</span> <span style="color: var(--text-muted);"><%= formatEnumLabel(u.doctorKind) %></span><% } %>
+                  <div class="row-title"><%= c.patientName %> <span class="meta-sep">·</span> <span class="mono" style="font-weight: 400;"><%= c.patientIdCode %></span></div>
+                  <div class="row-sub"><%= formatEnumLabel(c.category) %> · <%= c.description %></div>
+                </td>
+                <td style="white-space: nowrap;"><%= c.payerLabel %></td>
+                <td class="num mono" style="white-space: nowrap; font-weight: 600;"><%= c.amountFormatted %></td>
+                <td class="num" style="white-space: nowrap;">
+                  <div class="mono"><%= c.coveredFormatted %></div>
+                  <div class="row-sub mono">Due <%= c.patientDueFormatted %></div>
+                </td>
+                <td style="white-space: nowrap;">
+                  <span class="status-<%= c.status.toLowerCase() %>"><%= formatEnumLabel(c.status) %></span>
+                </td>
+                <td class="num no-print" style="white-space: nowrap;">
+                  <div class="inline-actions" style="justify-content: flex-end;">
+                    <button type="button" class="secondary btn-compact" onclick="toggleAdminClaimEdit('<%= c.id %>')">Update</button>
+                    <a href="/billing/<%= c.id %>/statement" class="btn secondary btn-compact">Statement</a>
+                  </div>
+                </td>
+              </tr>
+              <tr id="edit-admin-claim-<%= c.id %>" class="hidden no-print" style="background: var(--bg-subtle);">
+                <td colspan="7">
+                  <form method="POST" action="/admin/billing/<%= c.id %>/update" style="padding: 6px 0;">
+                    <div class="form-row-3">
+                      <div>
+                        <label for="ac-status-<%= c.id %>">Status</label>
+                        <select id="ac-status-<%= c.id %>" name="status">
+                          <% claimStatuses.forEach(function(s) { %>
+                            <option value="<%= s %>" <%= c.status === s ? 'selected' : '' %>><%= formatEnumLabel(s) %></option>
+                          <% }); %>
+                        </select>
+                      </div>
+                      <div>
+                        <label for="ac-cov-<%= c.id %>">Insurance Covered (USD)</label>
+                        <input id="ac-cov-<%= c.id %>" name="insuranceCovered" type="text" value="<%= (c.insuranceCoveredCents / 100).toFixed(2) %>" />
+                      </div>
+                      <div>
+                        <label for="ac-notes-<%= c.id %>">Notes</label>
+                        <input id="ac-notes-<%= c.id %>" name="notes" type="text" value="<%= c.notes %>" />
+                      </div>
+                    </div>
+                    <div class="inline-actions" style="margin-top: 12px;">
+                      <button type="submit" class="btn-compact">Save Claim</button>
+                      <button type="button" class="secondary btn-compact" onclick="toggleAdminClaimEdit('<%= c.id %>')">Cancel</button>
+                    </div>
+                  </form>
                 </td>
               </tr>
             <% }); %>
           </tbody>
         </table>
       </div>
-    </section>
+    <% } %>
+  </section>
 
-    <section class="panel">
-      <div class="panel-header">
-        <h2>Create Staff or Admin Account</h2>
-        <span class="panel-meta">Admin only</span>
+  <script>
+    var activeAdminClaimStatus = 'ALL';
+    function setAdminClaimStatus(btn) {
+      activeAdminClaimStatus = btn.dataset.status || 'ALL';
+      var buttons = btn.parentElement.querySelectorAll('button');
+      for (var i = 0; i < buttons.length; i++) buttons[i].classList.toggle('active', buttons[i] === btn);
+      filterAdminClaims();
+    }
+    function filterAdminClaims() {
+      var q = (document.getElementById('admin-claim-search').value || '').trim().toLowerCase();
+      var cat = document.getElementById('admin-claim-cat').value;
+      var rows = document.querySelectorAll('#admin-claim-tbody tr[data-admin-claim-row]');
+      var shown = 0;
+      for (var i = 0; i < rows.length; i++) {
+        var id = rows[i].dataset.adminClaimRow;
+        var vis = (!q || rows[i].dataset.search.indexOf(q) !== -1)
+          && (cat === 'ALL' || rows[i].dataset.category === cat)
+          && (activeAdminClaimStatus === 'ALL' || rows[i].dataset.status === activeAdminClaimStatus);
+        rows[i].classList.toggle('hidden', !vis);
+        if (!vis) {
+          var er = document.getElementById('edit-admin-claim-' + id);
+          if (er) er.classList.add('hidden');
+        }
+        if (vis) shown++;
+      }
+      document.getElementById('admin-claim-count').textContent = shown + ' shown';
+    }
+    function toggleAdminClaimEdit(id) {
+      var row = document.getElementById('edit-admin-claim-' + id);
+      if (row) row.classList.toggle('hidden');
+    }
+  </script>
+<% } else if (activeTab === 'audit') { %>
+  <section class="panel">
+    <div class="panel-header">
+      <h2>Activity Audit Log</h2>
+      <div class="panel-actions no-print">
+        <span class="panel-meta tabular" id="audit-count"><%= auditLogs.length %> event(s)</span>
+        <a href="/admin/reports/audit.csv" class="btn secondary btn-compact">Export CSV</a>
       </div>
-      <p class="field-hint" style="margin-top: 0; margin-bottom: 12px;">
-        Public registration blocks Administrator accounts. Use this form to provision new Admins, Receptionists, or basic Doctor logins.
-      </p>
-      <form method="POST" action="/admin/staff">
-        <label for="staff-username">Username</label>
-        <input id="staff-username" name="username" type="text" required />
+    </div>
 
-        <label for="staff-password">Initial Password</label>
-        <input id="staff-password" name="password" type="password" minlength="6" required />
-
-        <label for="staff-role">Role</label>
-        <select id="staff-role" name="userRole" required>
-          <% allRoles.forEach(function(r) { %>
-            <option value="<%= r %>"><%= formatEnumLabel(r) %></option>
+    <% if (auditLogs.length === 0) { %>
+      <div class="empty-state"><strong>No audit events recorded yet</strong>Actions performed across the workspace will appear here chronologically.</div>
+    <% } else { %>
+      <div class="toolbar" style="justify-content: flex-start;">
+        <input
+          type="search"
+          id="audit-search"
+          class="search-input"
+          placeholder="Search actor, action, target, summary..."
+          oninput="filterAudit()"
+          aria-label="Search audit log"
+        />
+        <select id="audit-cat" onchange="filterAudit()" aria-label="Filter audit category" style="width: auto; flex: 0 0 auto;">
+          <option value="ALL">All Categories</option>
+          <% auditCategories.forEach(function(c) { %>
+            <option value="<%= c %>"><%= formatEnumLabel(c) %></option>
           <% }); %>
         </select>
+      </div>
 
-        <button type="submit" style="width: 100%;">Create Account</button>
-      </form>
-    </section>
-  </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Timestamp (UTC)</th>
+              <th>Actor</th>
+              <th>Category</th>
+              <th>Action</th>
+              <th>Target</th>
+              <th>Summary</th>
+            </tr>
+          </thead>
+          <tbody id="audit-tbody">
+            <% auditLogs.forEach(function(ev) { %>
+              <tr
+                data-category="<%= ev.category %>"
+                data-search="<%= (ev.actorUsername + ' ' + ev.actorRole + ' ' + ev.category + ' ' + ev.action + ' ' + ev.targetLabel + ' ' + ev.summary).toLowerCase() %>"
+              >
+                <td class="mono" style="white-space: nowrap;"><%= ev.timestamp.replace('T', ' ').slice(0, 16) %></td>
+                <td style="white-space: nowrap;">
+                  <div class="row-title"><%= ev.actorUsername %></div>
+                  <div class="row-sub"><%= ev.actorRole %></div>
+                </td>
+                <td><%= formatEnumLabel(ev.category) %></td>
+                <td class="mono" style="white-space: nowrap;"><%= ev.action %></td>
+                <td class="mono" style="white-space: nowrap;"><%= ev.targetLabel %></td>
+                <td style="color: var(--text-secondary); max-width: 340px;"><%= ev.summary %></td>
+              </tr>
+            <% }); %>
+          </tbody>
+        </table>
+      </div>
+    <% } %>
+  </section>
+
+  <script>
+    function filterAudit() {
+      var qEl = document.getElementById('audit-search');
+      var cEl = document.getElementById('audit-cat');
+      var query = qEl ? (qEl.value || '').trim().toLowerCase() : '';
+      var cat = cEl ? cEl.value : 'ALL';
+      var rows = document.querySelectorAll('#audit-tbody tr');
+      var shown = 0;
+      for (var i = 0; i < rows.length; i++) {
+        var matchesQ = !query || rows[i].dataset.search.indexOf(query) !== -1;
+        var matchesC = cat === 'ALL' || rows[i].dataset.category === cat;
+        var visible = matchesQ && matchesC;
+        rows[i].classList.toggle('hidden', !visible);
+        if (visible) shown++;
+      }
+      var countEl = document.getElementById('audit-count');
+      if (countEl) countEl.textContent = shown + ' event(s)';
+    }
+  </script>
+<% } else { %>
+  <section class="panel">
+    <div class="panel-header">
+      <h2>Staff &amp; Administrator Directory</h2>
+      <span class="panel-meta tabular"><%= users.length %> accounts</span>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Account</th>
+            <th>Username</th>
+            <th>Role &amp; Profile</th>
+            <th>Activity</th>
+            <th class="num">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% users.forEach(function(u) { %>
+            <% var isCurrentUser = u.id === session.userId; %>
+            <% var blockedReason = ''; %>
+            <% if (u.assignedFolderCount > 0) { blockedReason = u.assignedFolderCount + ' assigned folder(s)'; } else if (u.openCaseCount > 0) { blockedReason = u.openCaseCount + ' open case(s)'; } %>
+            <tr id="user-<%= u.id %>">
+              <td class="mono">#<%= u.id %></td>
+              <td>
+                <div class="row-title"><%= u.displayName %></div>
+                <% if (u.profId) { %>
+                  <div class="row-sub mono"><%= u.profId %></div>
+                <% } %>
+              </td>
+              <td class="mono"><%= u.username %></td>
+              <td>
+                <div><%= formatEnumLabel(u.userRole) %><% if (u.doctorKind) { %> <span class="meta-sep">·</span> <span style="color: var(--text-muted);"><%= formatEnumLabel(u.doctorKind) %></span><% } %></div>
+                <% if (u.specialtyRaw) { %>
+                  <div class="row-sub"><%= formatEnumLabel(u.specialtyRaw) %><% if (u.levelOfCareerRaw) { %> · <%= formatEnumLabel(u.levelOfCareerRaw) %><% } %></div>
+                <% } %>
+              </td>
+              <td class="tabular" style="color: var(--text-secondary);">
+                <% if (u.doctorKind === 'ONCOLOGIST') { %>
+                  <%= u.assignedFolderCount %> folder(s)
+                <% } else if (u.doctorKind === 'SURGEON') { %>
+                  <%= u.openCaseCount %> open case(s)
+                <% } else { %>
+                  —
+                <% } %>
+              </td>
+              <td class="num">
+                <div class="inline-actions" style="justify-content: flex-end;">
+                  <button type="button" class="secondary btn-compact" onclick="toggleStaffEdit('<%= u.id %>')">Edit</button>
+                  <% if (isCurrentUser) { %>
+                    <span class="panel-meta">Current user</span>
+                  <% } else if (blockedReason) { %>
+                    <span class="panel-meta" title="Reassign or resolve before deleting">In use</span>
+                  <% } else { %>
+                    <button type="button" class="danger-ghost" onclick="confirmStaffDelete(this, '<%= u.id %>')">Delete</button>
+                    <form id="delete-staff-<%= u.id %>" method="POST" action="/admin/staff/<%= u.id %>/delete" class="hidden inline-actions">
+                      <input type="hidden" name="returnTo" value="/admin?tab=staff" />
+                      <button type="submit" class="danger-ghost" style="background: var(--err-bg);">Confirm</button>
+                      <button type="button" class="secondary btn-compact" onclick="cancelStaffDelete('<%= u.id %>')">Cancel</button>
+                    </form>
+                  <% } %>
+                </div>
+              </td>
+            </tr>
+            <tr id="edit-staff-row-<%= u.id %>" class="hidden" style="background: var(--bg-subtle);">
+              <td colspan="6">
+                <form method="POST" action="/admin/staff/<%= u.id %>/edit" style="padding: 6px 0;">
+                  <input type="hidden" name="returnTo" value="/admin?tab=staff" />
+                  <div class="form-row-3">
+                    <div>
+                      <label for="edit-user-<%= u.id %>">Username</label>
+                      <input id="edit-user-<%= u.id %>" name="username" type="text" value="<%= u.username %>" required />
+                    </div>
+                    <div>
+                      <label for="edit-pw-<%= u.id %>">New Password (optional)</label>
+                      <input id="edit-pw-<%= u.id %>" name="newPassword" type="password" minlength="6" placeholder="Leave blank to keep current" />
+                    </div>
+                    <% if (!u.doctorKind) { %>
+                      <div>
+                        <label for="edit-role-<%= u.id %>">Role</label>
+                        <% if (isCurrentUser) { %>
+                          <input type="text" value="<%= formatEnumLabel(u.userRole) %> (current user)" disabled />
+                          <input type="hidden" name="userRole" value="<%= u.userRole %>" />
+                        <% } else { %>
+                          <select id="edit-role-<%= u.id %>" name="userRole">
+                            <% allRoles.forEach(function(r) { %>
+                              <option value="<%= r %>" <%= u.userRole === r ? 'selected' : '' %>><%= formatEnumLabel(r) %></option>
+                            <% }); %>
+                          </select>
+                        <% } %>
+                      </div>
+                    <% } else { %>
+                      <div>
+                        <label for="edit-prof-<%= u.id %>">Professional ID</label>
+                        <input id="edit-prof-<%= u.id %>" name="profId" type="text" value="<%= u.profId || '' %>" required />
+                      </div>
+                    <% } %>
+                  </div>
+
+                  <% if (u.doctorKind === 'ONCOLOGIST') { %>
+                    <div class="form-row-3" style="margin-top: 8px;">
+                      <div>
+                        <label for="edit-name-<%= u.id %>">First Name</label>
+                        <input id="edit-name-<%= u.id %>" name="name" type="text" value="<%= u.firstName || '' %>" required />
+                      </div>
+                      <div>
+                        <label for="edit-surname-<%= u.id %>">Surname</label>
+                        <input id="edit-surname-<%= u.id %>" name="surname" type="text" value="<%= u.surname || '' %>" required />
+                      </div>
+                      <div>
+                        <label for="edit-onctype-<%= u.id %>">Specialty</label>
+                        <select id="edit-onctype-<%= u.id %>" name="oncologistType">
+                          <% oncologistTypes.forEach(function(t) { %>
+                            <option value="<%= t %>" <%= u.specialtyRaw === t ? 'selected' : '' %>><%= formatEnumLabel(t) %></option>
+                          <% }); %>
+                        </select>
+                      </div>
+                    </div>
+                    <div class="form-row-3" style="margin-top: 8px; align-items: end;">
+                      <div>
+                        <label for="edit-level-<%= u.id %>">Career Level</label>
+                        <select id="edit-level-<%= u.id %>" name="levelOfCareer">
+                          <% levelsOfCareer.forEach(function(l) { %>
+                            <option value="<%= l %>" <%= u.levelOfCareerRaw === l ? 'selected' : '' %>><%= formatEnumLabel(l) %></option>
+                          <% }); %>
+                        </select>
+                      </div>
+                      <div class="inline-actions" style="padding-bottom: 1px;">
+                        <button type="submit" class="btn-compact">Save Changes</button>
+                        <button type="button" class="secondary btn-compact" onclick="toggleStaffEdit('<%= u.id %>')">Cancel</button>
+                      </div>
+                    </div>
+                  <% } else if (u.doctorKind === 'SURGEON') { %>
+                    <div class="form-row-3" style="margin-top: 8px; align-items: end;">
+                      <div>
+                        <label for="edit-name-<%= u.id %>">First Name</label>
+                        <input id="edit-name-<%= u.id %>" name="name" type="text" value="<%= u.firstName || '' %>" required />
+                      </div>
+                      <div>
+                        <label for="edit-surname-<%= u.id %>">Surname</label>
+                        <input id="edit-surname-<%= u.id %>" name="surname" type="text" value="<%= u.surname || '' %>" required />
+                      </div>
+                      <div>
+                        <label for="edit-surtype-<%= u.id %>">Surgical Specialty</label>
+                        <select id="edit-surtype-<%= u.id %>" name="surgeonType">
+                          <% surgeonTypes.forEach(function(t) { %>
+                            <option value="<%= t %>" <%= u.specialtyRaw === t ? 'selected' : '' %>><%= formatEnumLabel(t) %></option>
+                          <% }); %>
+                        </select>
+                      </div>
+                    </div>
+                    <div class="inline-actions" style="margin-top: 12px;">
+                      <button type="submit" class="btn-compact">Save Changes</button>
+                      <button type="button" class="secondary btn-compact" onclick="toggleStaffEdit('<%= u.id %>')">Cancel</button>
+                    </div>
+                  <% } else { %>
+                    <div class="inline-actions" style="margin-top: 12px;">
+                      <button type="submit" class="btn-compact">Save Changes</button>
+                      <button type="button" class="secondary btn-compact" onclick="toggleStaffEdit('<%= u.id %>')">Cancel</button>
+                    </div>
+                  <% } %>
+                </form>
+              </td>
+            </tr>
+          <% }); %>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-header">
+      <h2>Create Staff or Admin Account</h2>
+      <span class="panel-meta">Admin only</span>
+    </div>
+    <p class="field-hint" style="margin-top: 0; margin-bottom: 12px;">
+      Public registration blocks Administrator accounts. Use this form to provision new Admins, Receptionists, or basic Doctor logins.
+    </p>
+    <form method="POST" action="/admin/staff">
+      <div class="form-row-3" style="align-items: end;">
+        <div>
+          <label for="staff-username">Username</label>
+          <input id="staff-username" name="username" type="text" required />
+        </div>
+        <div>
+          <label for="staff-password">Initial Password</label>
+          <input id="staff-password" name="password" type="password" minlength="6" required />
+        </div>
+        <div>
+          <label for="staff-role">Role</label>
+          <select id="staff-role" name="userRole" required>
+            <% allRoles.forEach(function(r) { %>
+              <option value="<%= r %>"><%= formatEnumLabel(r) %></option>
+            <% }); %>
+          </select>
+        </div>
+      </div>
+      <button type="submit">Create Account</button>
+    </form>
+  </section>
+
+  <script>
+    function toggleStaffEdit(id) {
+      var row = document.getElementById('edit-staff-row-' + id);
+      if (row) row.classList.toggle('hidden');
+    }
+    function confirmStaffDelete(triggerBtn, id) {
+      triggerBtn.classList.add('hidden');
+      document.getElementById('delete-staff-' + id).classList.remove('hidden');
+    }
+    function cancelStaffDelete(id) {
+      var form = document.getElementById('delete-staff-' + id);
+      form.classList.add('hidden');
+      form.previousElementSibling.classList.remove('hidden');
+    }
+  </script>
 <% } %>
 
 <%- include('partials/footer') %>

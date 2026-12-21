@@ -1,0 +1,195 @@
+<%- include('partials/header') %>
+
+<div class="page-header">
+  <div>
+    <h1><%= surgicalCase.procedureName %></h1>
+    <div class="meta-line">
+      <span>Case #<%= surgicalCase.id %></span>
+      <span class="meta-sep">·</span>
+      <span><%= surgicalCase.patientName %></span>
+      <span class="meta-sep">·</span>
+      <span class="mono"><%= surgicalCase.patientIdCode %></span>
+      <span class="meta-sep">·</span>
+      <span>Folder #<%= surgicalCase.folderId %></span>
+      <span class="meta-sep">·</span>
+      <span>Ref. <%= surgicalCase.referringDoctorName %></span>
+      <span class="meta-sep">·</span>
+      <span><%= surgicalCase.surgeonName %></span>
+    </div>
+  </div>
+  <div class="no-print" style="display: flex; align-items: center; gap: 10px;">
+    <span class="status-<%= surgicalCase.status.toLowerCase() %>" style="font-size: 13.5px;"><%= formatEnumLabel(surgicalCase.status) %></span>
+    <% if (folder && !canEditClinical) { %>
+      <a href="/doctor/folders/<%= folder.id %>#surgical-cases" class="btn secondary btn-compact">Back to Folder</a>
+    <% } %>
+  </div>
+</div>
+
+<section class="panel">
+  <div class="panel-header" style="margin-bottom: 0;">
+    <h2>Case Overview</h2>
+    <span class="panel-meta">Referred <%= surgicalCase.createdAt %></span>
+  </div>
+  <dl class="detail-grid">
+    <div class="detail-item">
+      <dt>Date of Birth</dt>
+      <dd class="mono"><%= surgicalCase.patientBirthDate %></dd>
+    </div>
+    <div class="detail-item">
+      <dt>Insurance</dt>
+      <dd><%= surgicalCase.insuranceSummary %></dd>
+    </div>
+    <div class="detail-item">
+      <dt>Procedure Date</dt>
+      <dd class="mono"><%= surgicalCase.scheduledDate || 'Unscheduled' %></dd>
+    </div>
+    <div class="detail-item">
+      <dt>Operating Room</dt>
+      <dd class="mono"><%= surgicalCase.operatingRoom || 'TBD' %></dd>
+    </div>
+  </dl>
+</section>
+
+<section class="panel">
+  <div class="panel-header">
+    <h2>Referral Reason</h2>
+    <span class="panel-meta">Submitted by <%= surgicalCase.referringDoctorName %></span>
+  </div>
+  <p style="margin: 0; color: var(--text-primary); line-height: 1.6;"><%= surgicalCase.referralReason %></p>
+  <% if (folder && folder.patientAnamnesis) { %>
+    <div style="margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border);">
+      <div class="panel-meta" style="margin-bottom: 4px; font-weight: 600;">Patient Anamnesis Summary</div>
+      <p style="margin: 0; color: var(--text-secondary); font-size: 13.5px;"><%= folder.patientAnamnesis %></p>
+    </div>
+  <% } %>
+</section>
+
+<% if (typeof diagnosticTests !== 'undefined' && diagnosticTests.length > 0) { %>
+  <section class="panel">
+    <div class="panel-header">
+      <h2>Linked Diagnostic Results</h2>
+      <span class="panel-meta tabular"><%= diagnosticTests.length %> test(s) · Read-only</span>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Catalogue #</th>
+            <th>Test</th>
+            <th>Category</th>
+            <th>Result Summary</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% diagnosticTests.forEach(function(t) { %>
+            <tr>
+              <td class="mono" style="white-space: nowrap;"><%= t.catalogueNumber %></td>
+              <td class="row-title"><%= t.testName %></td>
+              <td><%= formatEnumLabel(t.category) %></td>
+              <td style="color: var(--text-secondary); max-width: 340px;"><%= t.resultSummary || 'Awaiting result' %></td>
+              <td><span class="status-<%= t.status.toLowerCase() %>"><%= formatEnumLabel(t.status) %></span></td>
+            </tr>
+          <% }); %>
+        </tbody>
+      </table>
+    </div>
+  </section>
+<% } %>
+
+<% if (canEditClinical) { %>
+  <section class="panel">
+    <div class="panel-header">
+      <h2>Surgical Plan &amp; Operative Notes</h2>
+      <span class="panel-meta">Assigned surgeon record</span>
+    </div>
+    <form method="POST" action="/doctor/cases/<%= surgicalCase.id %>/update">
+      <div class="form-row-3">
+        <div>
+          <label for="case-status">Status</label>
+          <select id="case-status" name="status" required>
+            <% surgicalCaseStatuses.forEach(function(s) { %>
+              <option value="<%= s %>" <%= surgicalCase.status === s ? 'selected' : '' %>><%= formatEnumLabel(s) %></option>
+            <% }); %>
+          </select>
+        </div>
+        <div>
+          <label for="case-date">Procedure Date</label>
+          <input id="case-date" name="scheduledDate" type="date" value="<%= surgicalCase.scheduledDate %>" />
+        </div>
+        <div>
+          <label for="case-or">Operating Room</label>
+          <input id="case-or" name="operatingRoom" type="text" value="<%= surgicalCase.operatingRoom %>" placeholder="e.g. OR-1" />
+        </div>
+      </div>
+      <p class="field-hint">Scheduling prevents double-booking the same operating room on the same date.</p>
+
+      <label for="preOpNotes">Pre-Op Assessment &amp; Clearance Notes</label>
+      <textarea id="preOpNotes" name="preOpNotes" placeholder="Labs, anesthesia clearance, imaging review, consent status..."><%= surgicalCase.preOpNotes %></textarea>
+      <% if (surgicalCase.preOpNotes) { %>
+        <div class="timeline-notes print-only"><%= surgicalCase.preOpNotes %></div>
+      <% } %>
+
+      <label for="postOpNotes">Post-Op Summary &amp; Follow-Up Instructions</label>
+      <textarea id="postOpNotes" name="postOpNotes" placeholder="Intra-operative findings, specimen details, recovery notes..."><%= surgicalCase.postOpNotes %></textarea>
+      <% if (surgicalCase.postOpNotes) { %>
+        <div class="timeline-notes print-only"><%= surgicalCase.postOpNotes %></div>
+      <% } %>
+
+      <div class="no-print">
+        <button type="submit">Save Case</button>
+      </div>
+    </form>
+  </section>
+<% } else { %>
+  <div class="grid-2">
+    <section class="panel">
+      <div class="panel-header">
+        <h2>Pre-Op Notes</h2>
+        <span class="panel-meta">Read-only · <%= surgicalCase.surgeonName %></span>
+      </div>
+      <p style="margin: 0; color: <%= surgicalCase.preOpNotes ? 'var(--text-primary)' : 'var(--text-muted)' %>;">
+        <%= surgicalCase.preOpNotes || 'No pre-op notes recorded yet.' %>
+      </p>
+    </section>
+
+    <section class="panel">
+      <div class="panel-header">
+        <h2>Post-Op Notes</h2>
+        <span class="panel-meta">Read-only · <%= surgicalCase.surgeonName %></span>
+      </div>
+      <p style="margin: 0; color: <%= surgicalCase.postOpNotes ? 'var(--text-primary)' : 'var(--text-muted)' %>;">
+        <%= surgicalCase.postOpNotes || 'No post-op notes recorded yet.' %>
+      </p>
+    </section>
+  </div>
+<% } %>
+
+<section class="panel no-print">
+  <div class="panel-header" style="margin-bottom: 10px;">
+    <h2>Remove Surgical Case</h2>
+    <span class="panel-meta">Permanent action</span>
+  </div>
+  <div class="inline-actions">
+    <button type="button" class="danger-ghost" onclick="confirmCaseDelete(this)">Remove Case</button>
+    <form id="delete-case-form" method="POST" action="/doctor/cases/<%= surgicalCase.id %>/delete" class="hidden inline-actions">
+      <input type="hidden" name="returnTo" value="<%= !canEditClinical && folder ? '/doctor/folders/' + folder.id + '#surgical-cases' : '/doctor/cases' %>" />
+      <button type="submit" class="danger-ghost" style="background: var(--err-bg);">Confirm Remove</button>
+      <button type="button" class="secondary btn-compact" onclick="cancelCaseDelete()">Cancel</button>
+    </form>
+  </div>
+</section>
+
+<script>
+  function confirmCaseDelete(btn) {
+    btn.classList.add('hidden');
+    document.getElementById('delete-case-form').classList.remove('hidden');
+  }
+  function cancelCaseDelete() {
+    var form = document.getElementById('delete-case-form');
+    form.classList.add('hidden');
+    form.previousElementSibling.classList.remove('hidden');
+  }
+</script>
+
+<%- include('partials/footer') %>

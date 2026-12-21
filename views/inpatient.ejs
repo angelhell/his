@@ -1,0 +1,308 @@
+<%- include('partials/header') %>
+
+<div class="page-header">
+  <div>
+    <h1>Inpatient Wards &amp; Beds</h1>
+    <p class="page-subtitle">Track live bed capacity, manage inpatient admissions, and generate discharge summaries.</p>
+  </div>
+</div>
+
+<section class="kpi-strip" aria-label="Inpatient summary">
+  <div class="kpi-cell">
+    <div class="kpi-label">Total Beds</div>
+    <div class="kpi-value tabular"><%= summary.totalBeds %></div>
+    <div class="kpi-hint"><%= summary.cleaningOrMaintBeds %> cleaning / maint.</div>
+  </div>
+  <div class="kpi-cell">
+    <div class="kpi-label">Available Beds</div>
+    <div class="kpi-value tabular" style="color: var(--ok-text);"><%= summary.availableBeds %></div>
+    <div class="kpi-hint">Ready for admission</div>
+  </div>
+  <div class="kpi-cell">
+    <div class="kpi-label">Active Admissions</div>
+    <div class="kpi-value tabular" style="color: #1d4ed8;"><%= summary.activeAdmissions %></div>
+    <div class="kpi-hint"><%= summary.occupiedBeds %> beds occupied</div>
+  </div>
+  <div class="kpi-cell">
+    <div class="kpi-label">Discharged</div>
+    <div class="kpi-value tabular"><%= summary.dischargedCount %></div>
+    <div class="kpi-hint">With summary on file</div>
+  </div>
+</section>
+
+<section class="panel" id="bed-board">
+  <div class="panel-header">
+    <h2>Ward &amp; Bed Board</h2>
+    <div class="panel-actions no-print">
+      <span class="panel-meta tabular" id="bed-count"><%= beds.length %> bed(s)</span>
+      <% if (canManageBeds) { %>
+        <a href="#add-bed" class="btn secondary btn-compact">Add Bed</a>
+      <% } %>
+    </div>
+  </div>
+
+  <div class="toolbar no-print">
+    <div class="segmented" role="group" aria-label="Filter beds by ward">
+      <button type="button" class="active" data-ward="ALL" onclick="setWardFilter(this)">All Wards</button>
+      <% wardTypes.forEach(function(w) { %>
+        <button type="button" data-ward="<%= w %>" onclick="setWardFilter(this)"><%= formatEnumLabel(w) %></button>
+      <% }); %>
+    </div>
+  </div>
+
+  <div class="bed-grid" id="bed-grid">
+    <% beds.forEach(function(bed) { %>
+      <div class="bed-card bed-<%= bed.status.toLowerCase() %>" data-ward="<%= bed.ward %>">
+        <div class="bed-card-head">
+          <span class="bed-code"><%= bed.bedCode %></span>
+          <span class="status-<%= bed.status.toLowerCase() %>" style="font-size: 12px;"><%= formatEnumLabel(bed.status) %></span>
+        </div>
+        <div class="bed-meta"><%= formatEnumLabel(bed.ward) %> · Room <%= bed.roomNumber %></div>
+        <% if (bed.status === 'OCCUPIED' && bed.currentAdmissionId) { %>
+          <div class="bed-occupant">
+            <a href="/inpatient/admissions/<%= bed.currentAdmissionId %>"><%= bed.occupantPatientName %></a>
+          </div>
+          <div class="bed-meta mono"><%= bed.occupantPatientIdCode %> · <%= bed.currentAdmissionNumber %></div>
+        <% } else { %>
+          <div class="bed-notes"><%= bed.notes || 'No room notes.' %></div>
+        <% } %>
+        <div class="bed-card-footer no-print">
+          <% if (bed.status === 'OCCUPIED' && bed.currentAdmissionId) { %>
+            <a href="/inpatient/admissions/<%= bed.currentAdmissionId %>" class="btn secondary btn-compact" style="width: 100%; justify-content: center;">Open / Discharge</a>
+          <% } else { %>
+            <form method="POST" action="/inpatient/beds/<%= bed.id %>/status" class="inline-actions" style="width: 100%; justify-content: space-between;">
+              <select name="status" aria-label="Status for <%= bed.bedCode %>" onchange="this.form.submit()">
+                <option value="AVAILABLE" <%= bed.status === 'AVAILABLE' ? 'selected' : '' %>>Available</option>
+                <option value="CLEANING" <%= bed.status === 'CLEANING' ? 'selected' : '' %>>Cleaning</option>
+                <option value="MAINTENANCE" <%= bed.status === 'MAINTENANCE' ? 'selected' : '' %>>Maintenance</option>
+              </select>
+              <span class="bed-meta">Bed status</span>
+            </form>
+          <% } %>
+        </div>
+      </div>
+    <% }); %>
+  </div>
+</section>
+
+<section class="panel" id="admissions">
+  <div class="panel-header">
+    <h2>Admissions &amp; Discharges</h2>
+    <div class="panel-actions no-print">
+      <span class="panel-meta tabular" id="adm-count"><%= admissions.length %> shown</span>
+      <a href="/inpatient/reports/admissions.csv" class="btn secondary btn-compact">Export CSV</a>
+      <button type="button" class="secondary btn-compact" onclick="window.print()">Print</button>
+    </div>
+  </div>
+
+  <div class="toolbar no-print">
+    <input
+      type="search"
+      id="adm-search"
+      class="search-input"
+      placeholder="Search patient, bed, or admission #..."
+      oninput="filterAdmissions()"
+      aria-label="Search admissions"
+    />
+    <div class="segmented" role="group" aria-label="Filter admissions by status">
+      <button type="button" class="active" data-status="ALL" onclick="setAdmStatusFilter(this)">All</button>
+      <button type="button" data-status="ADMITTED" onclick="setAdmStatusFilter(this)">Admitted</button>
+      <button type="button" data-status="DISCHARGED" onclick="setAdmStatusFilter(this)">Discharged</button>
+    </div>
+  </div>
+
+  <% if (admissions.length === 0) { %>
+    <div class="empty-state"><strong>No inpatient admissions</strong>Admit a patient folder to an available bed below.</div>
+  <% } else { %>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Admission #</th>
+            <th>Patient</th>
+            <th>Bed / Ward</th>
+            <th>Attending</th>
+            <th>Dates</th>
+            <th>Status</th>
+            <th class="num no-print">Manage</th>
+          </tr>
+        </thead>
+        <tbody id="adm-tbody">
+          <% admissions.forEach(function(adm) { %>
+            <tr
+              data-status="<%= adm.status %>"
+              data-search="<%= (adm.admissionNumber + ' ' + adm.patientName + ' ' + adm.patientIdCode + ' ' + adm.bedCode + ' ' + adm.attendingDoctorName + ' ' + adm.admittingDiagnosis).toLowerCase() %>"
+            >
+              <td class="mono" style="white-space: nowrap;"><%= adm.admissionNumber %></td>
+              <td>
+                <div class="row-title"><a href="/inpatient/admissions/<%= adm.id %>"><%= adm.patientName %></a></div>
+                <div class="row-sub mono"><%= adm.patientIdCode %> · Folder #<%= adm.patientFolderId %></div>
+              </td>
+              <td style="white-space: nowrap;">
+                <div class="mono row-title"><%= adm.bedCode %></div>
+                <div class="row-sub"><%= formatEnumLabel(adm.ward) %></div>
+              </td>
+              <td style="white-space: nowrap;"><%= adm.attendingDoctorName %></td>
+              <td class="mono" style="white-space: nowrap;">
+                <div>In <%= adm.admittedAt %></div>
+                <div class="row-sub"><%= adm.dischargedAt ? 'Out ' + adm.dischargedAt : (adm.expectedDischargeDate ? 'Est. ' + adm.expectedDischargeDate : 'Open stay') %></div>
+              </td>
+              <td style="white-space: nowrap;">
+                <span class="status-<%= adm.status.toLowerCase() %>"><%= formatEnumLabel(adm.status) %></span>
+              </td>
+              <td class="num no-print">
+                <a href="/inpatient/admissions/<%= adm.id %>" class="btn secondary btn-compact">
+                  <%= adm.status === 'ADMITTED' ? 'Manage' : 'Summary' %>
+                </a>
+              </td>
+            </tr>
+          <% }); %>
+        </tbody>
+      </table>
+    </div>
+  <% } %>
+</section>
+
+<section class="panel no-print" id="admit-patient">
+  <div class="panel-header">
+    <h2>Admit Patient</h2>
+    <span class="panel-meta">Assigns an available bed and prevents double-admission</span>
+  </div>
+  <% if (availableBeds.length === 0) { %>
+    <div class="flash err">No beds are currently available. Mark a cleaned bed as Available or discharge an active patient first.</div>
+  <% } else if (folders.length === 0) { %>
+    <div class="empty-state"><strong>No patient folders</strong>Open a patient folder from the Front Desk before admitting.</div>
+  <% } else { %>
+    <form method="POST" action="/inpatient/admissions">
+      <div class="form-row-3">
+        <div>
+          <label for="admit-folder">Patient Folder</label>
+          <select id="admit-folder" name="folderId" required>
+            <option value="">Select patient</option>
+            <% folders.forEach(function(f) { %>
+              <option value="<%= f.id %>"><%= f.patientName %> · <%= f.patientIdCode %><%= f.currentBedCode ? ' (In ' + f.currentBedCode + ')' : '' %></option>
+            <% }); %>
+          </select>
+        </div>
+        <div>
+          <label for="admit-bed">Available Bed</label>
+          <select id="admit-bed" name="bedId" required>
+            <option value="">Select bed</option>
+            <% availableBeds.forEach(function(b) { %>
+              <option value="<%= b.id %>"><%= b.bedCode %> · <%= formatEnumLabel(b.ward) %> (Room <%= b.roomNumber %>)</option>
+            <% }); %>
+          </select>
+        </div>
+        <div>
+          <label for="admit-doctor">Attending Doctor</label>
+          <select id="admit-doctor" name="attendingDoctorId" required>
+            <option value="">Select attending</option>
+            <% doctors.forEach(function(d) { %>
+              <option value="<%= d.id %>">Dr. <%= d.name %> <%= d.surname %> (<%= d.doctorKind === 'SURGEON' ? 'Surgeon' : 'Oncologist' %>)</option>
+            <% }); %>
+          </select>
+        </div>
+      </div>
+
+      <div class="form-row-3">
+        <div>
+          <label for="admit-date">Admission Date</label>
+          <input id="admit-date" name="admittedAt" type="date" value="<%= today %>" required />
+        </div>
+        <div>
+          <label for="admit-est">Expected Discharge (optional)</label>
+          <input id="admit-est" name="expectedDischargeDate" type="date" />
+        </div>
+        <div>
+          <label for="admit-diagnosis">Admitting Diagnosis</label>
+          <input id="admit-diagnosis" name="admittingDiagnosis" type="text" placeholder="e.g. Post-op monitoring, neutropenic fever" required />
+        </div>
+      </div>
+
+      <label for="admit-notes">Initial Ward Notes (optional)</label>
+      <textarea id="admit-notes" name="wardNotes" style="min-height: 60px;" placeholder="Isolation precautions, telemetry, monitoring plan..."></textarea>
+
+      <button type="submit">Admit Patient</button>
+    </form>
+  <% } %>
+</section>
+
+<% if (canManageBeds) { %>
+  <section class="panel no-print" id="add-bed">
+    <div class="panel-header">
+      <h2>Add Hospital Bed</h2>
+      <span class="panel-meta">Admin &amp; Front Desk configuration</span>
+    </div>
+    <form method="POST" action="/inpatient/beds">
+      <div class="form-row-3">
+        <div>
+          <label for="new-bed-code">Bed Code</label>
+          <input id="new-bed-code" name="bedCode" type="text" placeholder="e.g. ONC-104" required />
+        </div>
+        <div>
+          <label for="new-bed-ward">Ward</label>
+          <select id="new-bed-ward" name="ward" required>
+            <% wardTypes.forEach(function(w) { %>
+              <option value="<%= w %>"><%= formatEnumLabel(w) %></option>
+            <% }); %>
+          </select>
+        </div>
+        <div>
+          <label for="new-bed-room">Room / Bay</label>
+          <input id="new-bed-room" name="roomNumber" type="text" placeholder="e.g. 104-A" required />
+        </div>
+      </div>
+      <label for="new-bed-notes">Bed Notes (optional)</label>
+      <input id="new-bed-notes" name="notes" type="text" placeholder="e.g. Telemetry ready, negative pressure" />
+      <button type="submit" class="secondary">Add Bed</button>
+    </form>
+  </section>
+<% } %>
+
+<script>
+  var currentWard = 'ALL';
+  var currentAdmStatus = 'ALL';
+
+  function setWardFilter(btn) {
+    currentWard = btn.dataset.ward;
+    var buttons = btn.parentElement.querySelectorAll('button');
+    for (var i = 0; i < buttons.length; i++) buttons[i].classList.remove('active');
+    btn.classList.add('active');
+    var cards = document.querySelectorAll('#bed-grid .bed-card');
+    var shown = 0;
+    for (var j = 0; j < cards.length; j++) {
+      var visible = currentWard === 'ALL' || cards[j].dataset.ward === currentWard;
+      cards[j].classList.toggle('hidden', !visible);
+      if (visible) shown++;
+    }
+    var countEl = document.getElementById('bed-count');
+    if (countEl) countEl.textContent = shown + ' bed(s)';
+  }
+
+  function setAdmStatusFilter(btn) {
+    currentAdmStatus = btn.dataset.status;
+    var buttons = btn.parentElement.querySelectorAll('button');
+    for (var i = 0; i < buttons.length; i++) buttons[i].classList.remove('active');
+    btn.classList.add('active');
+    filterAdmissions();
+  }
+
+  function filterAdmissions() {
+    var qEl = document.getElementById('adm-search');
+    var query = qEl ? qEl.value.trim().toLowerCase() : '';
+    var rows = document.querySelectorAll('#adm-tbody tr');
+    var shown = 0;
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i];
+      var matchStatus = currentAdmStatus === 'ALL' || r.dataset.status === currentAdmStatus;
+      var matchQuery = !query || r.dataset.search.indexOf(query) !== -1;
+      var visible = matchStatus && matchQuery;
+      r.classList.toggle('hidden', !visible);
+      if (visible) shown++;
+    }
+    var countEl = document.getElementById('adm-count');
+    if (countEl) countEl.textContent = shown + ' shown';
+  }
+</script>
+
+<%- include('partials/footer') %>

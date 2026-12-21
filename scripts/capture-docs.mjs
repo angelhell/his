@@ -11,6 +11,11 @@ const TMP_VIDEO_DIR = `${MEDIA_DIR}/tmp-video`;
 
 async function main() {
   fs.mkdirSync(MEDIA_DIR, { recursive: true });
+  for (const file of fs.readdirSync(MEDIA_DIR)) {
+    if (file.endsWith('.png')) {
+      fs.rmSync(`${MEDIA_DIR}/${file}`, { force: true });
+    }
+  }
 
   const browser = await chromium.launch({
     executablePath:
@@ -28,76 +33,81 @@ async function main() {
 
   // 1. Login screen
   await page.goto(`${BASE_URL}/`, { waitUntil: 'networkidle' });
-  await pause(900);
+  await pause(800);
   await page.screenshot({ path: `${MEDIA_DIR}/01-login.png` });
 
-  // 2. Doctor Portal — Patient Folders overview
+  // 2. Oncologist Portal — Prescriptions & Refills Queue
   await page.click('button[data-username="doctor"]');
-  await pause(600);
+  await pause(450);
   await page.click('button[type="submit"]');
   await page.waitForLoadState('networkidle');
-  await pause(900);
-  await page.screenshot({ path: `${MEDIA_DIR}/02-doctor-folders.png` });
-
-  // 3. Doctor Patient Folder — Visit Timeline & Prescriptions
-  await page.click('a[href="/doctor/folders/1"]');
-  await page.waitForLoadState('networkidle');
-  await pause(800);
-  await page.evaluate(() => {
-    const el = document.getElementById('timeline');
-    if (el) el.scrollIntoView({ behavior: 'instant', block: 'start' });
-  });
-  await pause(900);
-  await page.screenshot({ path: `${MEDIA_DIR}/03-doctor-chart-timeline.png` });
-
-  // 4. Doctor Appointments schedule
-  await page.click('a[href="/doctor/appointments"]');
-  await page.waitForLoadState('networkidle');
-  await pause(900);
-  await page.screenshot({ path: `${MEDIA_DIR}/04-doctor-appointments.png` });
-
-  // 5. Doctor Prescriptions log
   await page.click('a[href="/doctor/prescriptions"]');
   await page.waitForLoadState('networkidle');
+  await pause(900);
+  await page.screenshot({ path: `${MEDIA_DIR}/02-doctor-prescriptions.png` });
+
+  // 3. Inpatient Wards & Beds Board (live bed status + admissions)
+  await page.click('a[href="/inpatient"]');
+  await page.waitForLoadState('networkidle');
+  await pause(950);
+  await page.screenshot({ path: `${MEDIA_DIR}/03-inpatient-wards.png` });
+
+  // 4. Printable Hospital Discharge Summary (ADM-2026-001)
+  await page.click('a[href="/inpatient/admissions/1"]');
+  await page.waitForLoadState('networkidle');
+  await pause(950);
+  await page.screenshot({ path: `${MEDIA_DIR}/04-discharge-summary.png` });
+
+  // 5. Oncologist Portal — Diagnostics Board
+  await page.click('a[href="/doctor/diagnostics"]');
+  await page.waitForLoadState('networkidle');
   await pause(850);
-  await page.screenshot({ path: `${MEDIA_DIR}/05-doctor-prescriptions.png` });
+  await page.screenshot({ path: `${MEDIA_DIR}/05-doctor-diagnostics.png` });
 
-  // 6. Receptionist Desk — Patient Directory
+  // 6. Surgeon Workspace — Case Detail w/ Linked Diagnostics
   await page.click('button.sidebar-btn');
   await page.waitForLoadState('networkidle');
-  await pause(550);
+  await pause(450);
+  await page.click('button[data-username="dr.kim"]');
+  await pause(450);
+  await page.click('button[type="submit"]');
+  await page.waitForLoadState('networkidle');
+  await page.click('a[href="/doctor/cases/3"]');
+  await page.waitForLoadState('networkidle');
+  await pause(850);
+  await page.screenshot({ path: `${MEDIA_DIR}/06-surgeon-case-detail.png` });
+
+  // 7. Receptionist — Billing & Insurance Claims Workspace
+  await page.click('button.sidebar-btn');
+  await page.waitForLoadState('networkidle');
+  await pause(450);
   await page.click('button[data-username="receptionist"]');
-  await pause(550);
+  await pause(450);
   await page.click('button[type="submit"]');
   await page.waitForLoadState('networkidle');
-  await pause(900);
-  await page.screenshot({ path: `${MEDIA_DIR}/06-receptionist-desk.png` });
-
-  // 7. Receptionist Appointments console
-  await page.click('a[href="/receptionist/appointments"]');
+  await page.click('a[href="/receptionist/billing"]');
   await page.waitForLoadState('networkidle');
-  await pause(900);
-  await page.screenshot({ path: `${MEDIA_DIR}/07-receptionist-appointments.png` });
+  await pause(850);
+  await page.screenshot({ path: `${MEDIA_DIR}/07-receptionist-billing.png` });
 
-  // 8. Receptionist Edit Patient & Reassign Oncologist + Timeline
-  await page.click('a[href="/receptionist/patients/PT-1042#timeline"]');
-  await page.waitForLoadState('networkidle');
-  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
-  await pause(900);
-  await page.screenshot({ path: `${MEDIA_DIR}/08-receptionist-edit-patient.png` });
-
-  // 9. Admin Console — Patient Folders with inline reassign
+  // 8. Admin Console — Printable Hospital Operations Report
   await page.click('button.sidebar-btn');
   await page.waitForLoadState('networkidle');
-  await pause(550);
+  await pause(450);
   await page.click('button[data-username="admin"]');
-  await pause(550);
+  await pause(450);
   await page.click('button[type="submit"]');
   await page.waitForLoadState('networkidle');
-  await page.click('a[href="/admin?tab=folders"]');
+  await page.click('a[href="/admin/reports/summary"]');
   await page.waitForLoadState('networkidle');
   await pause(900);
-  await page.screenshot({ path: `${MEDIA_DIR}/09-admin-folders.png` });
+  await page.screenshot({ path: `${MEDIA_DIR}/08-admin-report.png` });
+
+  // 9. Admin Console — Activity Audit Log (incl. INPATIENT & PRESCRIPTION events)
+  await page.click('a[href="/admin?tab=audit"]');
+  await page.waitForLoadState('networkidle');
+  await pause(900);
+  await page.screenshot({ path: `${MEDIA_DIR}/09-admin-audit.png` });
 
   const videoPath = await page.video().path();
   await context.close();

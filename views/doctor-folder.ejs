@@ -49,28 +49,158 @@
 
 <section class="panel">
   <div class="panel-header">
-    <h2>Anamnesis &amp; Outside Diagnostic Tests</h2>
+    <h2>Clinical Anamnesis</h2>
     <span class="panel-meta">Editable clinical record</span>
   </div>
 
   <form method="POST" action="/doctor/folders/<%= folder.id %>/clinical">
-    <label for="anamnesisInformation">Clinical Anamnesis</label>
+    <label for="anamnesisInformation">Diagnosis Summary, History &amp; Treatment Response</label>
     <textarea id="anamnesisInformation" name="anamnesisInformation" placeholder="Document diagnosis summary, history, and treatment response..."><%= folder.patientAnamnesis %></textarea>
-
-    <label for="outsideTestsRaw">Outside Test Catalogue Numbers</label>
-    <textarea
-      id="outsideTestsRaw"
-      name="outsideTestsRaw"
-      style="min-height: 64px;"
-      placeholder="LAB-CBC-104, IMG-CT-210, PATH-BIO-088"
-    ><%= folder.outsideTestsByCatalogueNumber.join(', ') %></textarea>
-    <p class="field-hint">Separate catalogue numbers with commas or new lines.</p>
-
     <div class="no-print">
-      <button type="submit">Save Clinical Notes</button>
+      <button type="submit">Save Anamnesis</button>
     </div>
   </form>
 </section>
+
+<section class="panel" id="diagnostics">
+  <div class="panel-header">
+    <h2>Diagnostic Orders &amp; Results</h2>
+    <span class="panel-meta tabular"><%= diagnosticTests.length %> test(s)<% if (folder.flaggedTestCount > 0) { %> · <span style="color: var(--err-text); font-weight: 600;"><%= folder.flaggedTestCount %> flagged</span><% } %></span>
+  </div>
+
+  <% if (diagnosticTests.length === 0) { %>
+    <div class="empty-state"><strong>No diagnostic tests ordered yet</strong>Order a lab, imaging, pathology, or molecular test below.</div>
+  <% } else { %>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Catalogue #</th>
+            <th>Test &amp; Result Summary</th>
+            <th>Category</th>
+            <th>Dates</th>
+            <th>Status</th>
+            <th class="num no-print">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% diagnosticTests.forEach(function(t) { %>
+            <tr>
+              <td class="mono" style="white-space: nowrap;"><%= t.catalogueNumber %></td>
+              <td>
+                <div class="row-title"><%= t.testName %></div>
+                <% if (t.resultSummary) { %>
+                  <div class="row-sub" style="color: var(--text-secondary); max-width: 320px;"><%= t.resultSummary %></div>
+                <% } %>
+              </td>
+              <td><%= formatEnumLabel(t.category) %></td>
+              <td style="white-space: nowrap;">
+                <div class="mono"><%= t.orderedAt %></div>
+                <div class="row-sub mono"><%= t.resultDate ? 'Result ' + t.resultDate : 'Pending' %></div>
+              </td>
+              <td>
+                <span class="status-<%= t.status.toLowerCase() %>"><%= formatEnumLabel(t.status) %></span>
+              </td>
+              <td class="num no-print">
+                <div class="inline-actions" style="justify-content: flex-end;">
+                  <button type="button" class="secondary btn-compact" onclick="toggleFolderDiagEdit('<%= t.id %>')">Update</button>
+                  <button type="button" class="danger-ghost" onclick="confirmFolderDiagDelete(this, '<%= t.id %>')">Remove</button>
+                  <form id="del-fdiag-<%= t.id %>" method="POST" action="/doctor/diagnostics/<%= t.id %>/delete" class="hidden inline-actions">
+                    <input type="hidden" name="returnTo" value="/doctor/folders/<%= folder.id %>#diagnostics" />
+                    <button type="submit" class="danger-ghost" style="background: var(--err-bg);">Confirm</button>
+                    <button type="button" class="secondary btn-compact" onclick="cancelFolderDiagDelete('<%= t.id %>')">Cancel</button>
+                  </form>
+                </div>
+              </td>
+            </tr>
+            <tr id="edit-fdiag-<%= t.id %>" class="hidden no-print" style="background: var(--bg-subtle);">
+              <td colspan="6">
+                <form method="POST" action="/doctor/diagnostics/<%= t.id %>/update" style="padding: 6px 0;">
+                  <input type="hidden" name="returnTo" value="/doctor/folders/<%= folder.id %>#diagnostics" />
+                  <div class="form-row-3" style="align-items: end;">
+                    <div>
+                      <label for="fdiag-status-<%= t.id %>">Status</label>
+                      <select id="fdiag-status-<%= t.id %>" name="status">
+                        <% diagnosticStatuses.forEach(function(s) { %>
+                          <option value="<%= s %>" <%= t.status === s ? 'selected' : '' %>><%= formatEnumLabel(s) %></option>
+                        <% }); %>
+                      </select>
+                    </div>
+                    <div>
+                      <label for="fdiag-date-<%= t.id %>">Result Date</label>
+                      <input id="fdiag-date-<%= t.id %>" name="resultDate" type="date" value="<%= t.resultDate %>" />
+                    </div>
+                    <div style="padding-bottom: 8px;">
+                      <label style="display: inline-flex; align-items: center; gap: 8px; margin: 0; font-weight: 500; cursor: pointer;">
+                        <input type="checkbox" name="abnormalFlag" <%= t.abnormalFlag ? 'checked' : '' %> style="width: auto;" />
+                        Flag as abnormal
+                      </label>
+                    </div>
+                  </div>
+                  <label for="fdiag-sum-<%= t.id %>">Result Summary</label>
+                  <textarea id="fdiag-sum-<%= t.id %>" name="resultSummary" style="min-height: 54px;"><%= t.resultSummary %></textarea>
+                  <div class="inline-actions" style="margin-top: 10px;">
+                    <button type="submit" class="btn-compact">Save Result</button>
+                    <button type="button" class="secondary btn-compact" onclick="toggleFolderDiagEdit('<%= t.id %>')">Cancel</button>
+                  </div>
+                </form>
+              </td>
+            </tr>
+          <% }); %>
+        </tbody>
+      </table>
+    </div>
+  <% } %>
+
+  <div class="no-print" style="margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--border);">
+    <h3 style="font-size: 14.5px; margin: 0 0 12px;">Order Diagnostic Test</h3>
+    <form method="POST" action="/doctor/folders/<%= folder.id %>/diagnostics">
+      <div class="form-row-3">
+        <div>
+          <label for="fd-code">Catalogue #</label>
+          <input id="fd-code" name="catalogueNumber" type="text" placeholder="LAB-CBC-205" required />
+        </div>
+        <div>
+          <label for="fd-cat">Category</label>
+          <select id="fd-cat" name="category" required>
+            <% diagnosticCategories.forEach(function(c) { %>
+              <option value="<%= c %>"><%= formatEnumLabel(c) %></option>
+            <% }); %>
+          </select>
+        </div>
+        <div>
+          <label for="fd-status">Status</label>
+          <select id="fd-status" name="status">
+            <% diagnosticStatuses.forEach(function(s) { %>
+              <option value="<%= s %>" <%= s === 'ORDERED' ? 'selected' : '' %>><%= formatEnumLabel(s) %></option>
+            <% }); %>
+          </select>
+        </div>
+      </div>
+      <label for="fd-name">Test Name</label>
+      <input id="fd-name" name="testName" type="text" placeholder="e.g. Liver Function & Bilirubin Panel" required />
+      <label for="fd-sum">Result Summary (optional)</label>
+      <textarea id="fd-sum" name="resultSummary" style="min-height: 54px;" placeholder="Add findings if already resulted..."></textarea>
+      <button type="submit" class="secondary" style="margin-top: 12px;">Order Test</button>
+    </form>
+  </div>
+</section>
+
+<script>
+  function toggleFolderDiagEdit(id) {
+    var row = document.getElementById('edit-fdiag-' + id);
+    if (row) row.classList.toggle('hidden');
+  }
+  function confirmFolderDiagDelete(btn, id) {
+    btn.classList.add('hidden');
+    document.getElementById('del-fdiag-' + id).classList.remove('hidden');
+  }
+  function cancelFolderDiagDelete(id) {
+    var form = document.getElementById('del-fdiag-' + id);
+    form.classList.add('hidden');
+    form.previousElementSibling.classList.remove('hidden');
+  }
+</script>
 
 <section class="panel" id="timeline">
   <div class="panel-header">
@@ -167,6 +297,7 @@
           <tr>
             <th>Medicine</th>
             <th>Dosage &amp; Schedule</th>
+            <th>Refills</th>
             <th>Date</th>
             <th>Status</th>
             <th class="num no-print">Manage</th>
@@ -179,32 +310,90 @@
                 <div class="row-title"><%= rx.medicineName %></div>
                 <div class="row-sub"><%= rx.pharmCompany %></div>
                 <% if (rx.notes) { %>
-                  <div class="row-sub" style="color: var(--text-secondary); max-width: 280px;"><%= rx.notes %></div>
+                  <div class="row-sub" style="color: var(--text-secondary); max-width: 240px;"><%= rx.notes %></div>
                 <% } %>
               </td>
               <td>
                 <div class="mono"><%= rx.dosage %></div>
                 <div class="row-sub"><%= rx.frequency %> · <%= rx.duration %></div>
               </td>
-              <td class="mono"><%= rx.prescribedAt %></td>
-              <td>
+              <td style="white-space: nowrap;">
+                <div class="mono" style="font-weight: 600;"><%= rx.refillsRemaining %> / <%= rx.refillsTotal %> left</div>
+                <div class="row-sub status-<%= rx.refillStatus.toLowerCase() %>"><%= rx.refillStatus === 'NONE' ? 'No request' : formatEnumLabel(rx.refillStatus) %></div>
+              </td>
+              <td class="mono" style="white-space: nowrap;"><%= rx.prescribedAt %></td>
+              <td style="white-space: nowrap;">
                 <span class="status-<%= rx.status.toLowerCase() %>"><%= formatEnumLabel(rx.status) %></span>
               </td>
-              <td class="num no-print">
+              <td class="num no-print" style="white-space: nowrap;">
                 <div class="inline-actions" style="justify-content: flex-end;">
-                  <form method="POST" action="/doctor/prescriptions/<%= rx.id %>/status" class="inline-actions">
-                    <input type="hidden" name="returnTo" value="/doctor/folders/<%= folder.id %>#prescriptions" />
-                    <select name="status" aria-label="Prescription status" onchange="this.form.submit()">
-                      <% prescriptionStatuses.forEach(function(s) { %>
-                        <option value="<%= s %>" <%= rx.status === s ? 'selected' : '' %>><%= formatEnumLabel(s) %></option>
-                      <% }); %>
-                    </select>
-                  </form>
+                  <% if (rx.refillStatus === 'REQUESTED') { %>
+                    <form method="POST" action="/doctor/prescriptions/<%= rx.id %>/refill-respond">
+                      <input type="hidden" name="returnTo" value="/doctor/folders/<%= folder.id %>#prescriptions" />
+                      <input type="hidden" name="decision" value="APPROVE" />
+                      <button type="submit" class="btn btn-compact">Approve</button>
+                    </form>
+                    <form method="POST" action="/doctor/prescriptions/<%= rx.id %>/refill-respond">
+                      <input type="hidden" name="returnTo" value="/doctor/folders/<%= folder.id %>#prescriptions" />
+                      <input type="hidden" name="decision" value="DENY" />
+                      <button type="submit" class="danger-ghost">Deny</button>
+                    </form>
+                  <% } %>
+                  <button type="button" class="secondary btn-compact" onclick="toggleFolderRxEdit('<%= rx.id %>')">Edit</button>
                   <form method="POST" action="/doctor/prescriptions/<%= rx.id %>/delete">
                     <input type="hidden" name="returnTo" value="/doctor/folders/<%= folder.id %>#prescriptions" />
                     <button type="submit" class="danger-ghost">Remove</button>
                   </form>
                 </div>
+              </td>
+            </tr>
+            <tr id="folder-rx-edit-<%= rx.id %>" class="inline-edit-row hidden no-print">
+              <td colspan="6">
+                <form method="POST" action="/doctor/prescriptions/<%= rx.id %>/edit">
+                  <input type="hidden" name="returnTo" value="/doctor/folders/<%= folder.id %>#prescriptions" />
+                  <div class="form-row-3">
+                    <div>
+                      <label for="f-edit-med-<%= rx.id %>">Medicine</label>
+                      <select id="f-edit-med-<%= rx.id %>" name="medicineId" required>
+                        <% medicines.forEach(function(m) { %>
+                          <option value="<%= m.id %>" <%= m.id === rx.medicineId ? 'selected' : '' %>><%= m.name %> · <%= m.pharmCompany %></option>
+                        <% }); %>
+                      </select>
+                    </div>
+                    <div>
+                      <label for="f-edit-dosage-<%= rx.id %>">Dosage</label>
+                      <input id="f-edit-dosage-<%= rx.id %>" name="dosage" type="text" value="<%= rx.dosage %>" required />
+                    </div>
+                    <div>
+                      <label for="f-edit-freq-<%= rx.id %>">Frequency</label>
+                      <input id="f-edit-freq-<%= rx.id %>" name="frequency" type="text" value="<%= rx.frequency %>" required />
+                    </div>
+                  </div>
+                  <div class="form-row-3">
+                    <div>
+                      <label for="f-edit-dur-<%= rx.id %>">Duration</label>
+                      <input id="f-edit-dur-<%= rx.id %>" name="duration" type="text" value="<%= rx.duration %>" required />
+                    </div>
+                    <div>
+                      <label for="f-edit-refills-<%= rx.id %>">Allowed Refills (used: <%= rx.refillsUsed %>)</label>
+                      <input id="f-edit-refills-<%= rx.id %>" name="refillsTotal" type="number" min="<%= rx.refillsUsed %>" max="12" value="<%= rx.refillsTotal %>" required />
+                    </div>
+                    <div>
+                      <label for="f-edit-status-<%= rx.id %>">Status</label>
+                      <select id="f-edit-status-<%= rx.id %>" name="status" required>
+                        <% prescriptionStatuses.forEach(function(s) { %>
+                          <option value="<%= s %>" <%= rx.status === s ? 'selected' : '' %>><%= formatEnumLabel(s) %></option>
+                        <% }); %>
+                      </select>
+                    </div>
+                  </div>
+                  <label for="f-edit-notes-<%= rx.id %>">Administration Notes</label>
+                  <input id="f-edit-notes-<%= rx.id %>" name="notes" type="text" value="<%= rx.notes %>" />
+                  <div class="inline-actions" style="margin-top: 12px;">
+                    <button type="submit" class="btn-compact">Save Changes</button>
+                    <button type="button" class="secondary btn-compact" onclick="toggleFolderRxEdit('<%= rx.id %>')">Cancel</button>
+                  </div>
+                </form>
               </td>
             </tr>
           <% }); %>
@@ -240,7 +429,7 @@
         </div>
       </div>
 
-      <div class="form-row">
+      <div class="form-row-3">
         <div>
           <label for="frequency">Frequency</label>
           <input id="frequency" name="frequency" type="text" placeholder="e.g. Every 21 days or Twice daily" required />
@@ -248,6 +437,10 @@
         <div>
           <label for="duration">Duration</label>
           <input id="duration" name="duration" type="text" placeholder="e.g. 4 cycles or 14 days" required />
+        </div>
+        <div>
+          <label for="refillsTotal">Allowed Refills</label>
+          <input id="refillsTotal" name="refillsTotal" type="number" min="0" max="12" value="2" required />
         </div>
       </div>
 
@@ -258,5 +451,140 @@
     </form>
   <% } %>
 </section>
+
+<section class="panel" id="surgical-cases">
+  <div class="panel-header">
+    <h2>Surgical Referrals</h2>
+    <span class="panel-meta tabular"><%= surgicalCases.length %> case(s)</span>
+  </div>
+
+  <% if (surgicalCases.length === 0) { %>
+    <div class="empty-state"><strong>No surgical referrals yet</strong>Submit a referral below to coordinate operative care with a surgeon.</div>
+  <% } else { %>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Procedure</th>
+            <th>Surgeon</th>
+            <th>Schedule / OR</th>
+            <th>Status</th>
+            <th class="num no-print"></th>
+          </tr>
+        </thead>
+        <tbody>
+          <% surgicalCases.forEach(function(sc) { %>
+            <tr>
+              <td>
+                <div class="row-title"><%= sc.procedureName %></div>
+                <div class="row-sub">Case #<%= sc.id %> · Referred <%= sc.createdAt %></div>
+              </td>
+              <td><%= sc.surgeonName %></td>
+              <td>
+                <div class="mono"><%= sc.scheduledDate || 'Unscheduled' %></div>
+                <div class="row-sub mono"><%= sc.operatingRoom || 'OR TBD' %></div>
+              </td>
+              <td>
+                <span class="status-<%= sc.status.toLowerCase() %>"><%= formatEnumLabel(sc.status) %></span>
+              </td>
+              <td class="num no-print">
+                <a href="/doctor/cases/<%= sc.id %>" class="btn secondary btn-compact">Open Case</a>
+              </td>
+            </tr>
+          <% }); %>
+        </tbody>
+      </table>
+    </div>
+  <% } %>
+
+  <div class="no-print" style="margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--border);">
+    <h3 style="font-size: 14.5px; margin: 0 0 12px;">Refer to Surgeon</h3>
+    <% if (surgeons.length === 0) { %>
+      <p class="field-hint">No surgeons are currently registered. An administrator can add surgeons in the Admin Console.</p>
+    <% } else { %>
+      <form method="POST" action="/doctor/folders/<%= folder.id %>/referrals">
+        <input type="hidden" name="returnTo" value="/doctor/folders/<%= folder.id %>#surgical-cases" />
+        <div class="form-row">
+          <div>
+            <label for="folder-ref-surgeon">Surgeon</label>
+            <select id="folder-ref-surgeon" name="surgeonId" required>
+              <option value="">Select surgeon</option>
+              <% surgeons.forEach(function(s) { %>
+                <option value="<%= s.id %>">Dr. <%= s.name %> <%= s.surname %> · <%= formatEnumLabel(s.surgeonType) %></option>
+              <% }); %>
+            </select>
+          </div>
+          <div>
+            <label for="folder-ref-procedure">Procedure Name</label>
+            <input id="folder-ref-procedure" name="procedureName" type="text" placeholder="e.g. Excisional Biopsy" required />
+          </div>
+        </div>
+        <div class="form-row">
+          <div>
+            <label for="folder-ref-date">Preferred Date (optional)</label>
+            <input id="folder-ref-date" name="scheduledDate" type="date" min="<%= today %>" />
+          </div>
+          <div>
+            <label for="folder-ref-or">Operating Room (optional)</label>
+            <input id="folder-ref-or" name="operatingRoom" type="text" placeholder="e.g. OR-1" />
+          </div>
+        </div>
+        <label for="folder-ref-reason">Referral Reason</label>
+        <textarea id="folder-ref-reason" name="referralReason" style="min-height: 64px;" placeholder="Clinical indication, relevant imaging, and urgency..." required></textarea>
+        <button type="submit" class="secondary" style="margin-top: 12px;">Submit Referral</button>
+      </form>
+    <% } %>
+  </div>
+</section>
+
+<section class="panel" id="inpatient-history">
+  <div class="panel-header">
+    <h2>Inpatient Admissions</h2>
+    <div class="panel-actions no-print">
+      <span class="panel-meta tabular"><%= admissions.length %> admission(s)</span>
+      <a href="/inpatient" class="btn secondary btn-compact">Open Ward Board</a>
+    </div>
+  </div>
+  <% if (admissions.length === 0) { %>
+    <div class="empty-state"><strong>No inpatient stays</strong>Admissions and discharge summaries for this patient appear here.</div>
+  <% } else { %>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Admission #</th>
+            <th>Bed / Ward</th>
+            <th>Dates</th>
+            <th>Status</th>
+            <th class="num no-print"></th>
+          </tr>
+        </thead>
+        <tbody>
+          <% admissions.forEach(function(adm) { %>
+            <tr>
+              <td class="mono"><%= adm.admissionNumber %></td>
+              <td>
+                <div class="mono row-title"><%= adm.bedCode %></div>
+                <div class="row-sub"><%= formatEnumLabel(adm.ward) %></div>
+              </td>
+              <td class="mono">In <%= adm.admittedAt %><%= adm.dischargedAt ? ' · Out ' + adm.dischargedAt : '' %></td>
+              <td><span class="status-<%= adm.status.toLowerCase() %>"><%= formatEnumLabel(adm.status) %></span></td>
+              <td class="num no-print">
+                <a href="/inpatient/admissions/<%= adm.id %>" class="btn secondary btn-compact"><%= adm.status === 'ADMITTED' ? 'Manage' : 'Summary' %></a>
+              </td>
+            </tr>
+          <% }); %>
+        </tbody>
+      </table>
+    </div>
+  <% } %>
+</section>
+
+<script>
+  function toggleFolderRxEdit(id) {
+    var row = document.getElementById('folder-rx-edit-' + id);
+    if (row) row.classList.toggle('hidden');
+  }
+</script>
 
 <%- include('partials/footer') %>

@@ -3,7 +3,7 @@
 <div class="page-header">
   <div>
     <h1>Medicine Catalogue</h1>
-    <p class="page-subtitle">Maintain approved oncology and supportive care medicines available for prescribing.</p>
+    <p class="page-subtitle">Add, update, or remove approved oncology and supportive care medicines. Medicines linked to prescriptions cannot be deleted.</p>
   </div>
 </div>
 
@@ -33,15 +33,52 @@
             <tr>
               <th>ID</th>
               <th>Medicine Name</th>
-              <th>Pharmaceutical Company</th>
+              <th>Company</th>
+              <th class="num">Used In Rx</th>
+              <th class="num">Actions</th>
             </tr>
           </thead>
           <tbody id="med-tbody">
             <% medicines.forEach(function(m) { %>
-              <tr data-search="<%= (m.name + ' ' + m.pharmCompany).toLowerCase() %>">
+              <tr data-med-row="<%= m.id %>" data-search="<%= (m.name + ' ' + m.pharmCompany).toLowerCase() %>">
                 <td class="mono">#<%= m.id %></td>
                 <td class="row-title"><%= m.name %></td>
                 <td><%= m.pharmCompany %></td>
+                <td class="num"><%= m.prescriptionCount %></td>
+                <td class="num">
+                  <div class="inline-actions" style="justify-content: flex-end;">
+                    <button type="button" class="secondary btn-compact" onclick="toggleMedEdit('<%= m.id %>')">Edit</button>
+                    <% if (m.prescriptionCount > 0) { %>
+                      <span class="panel-meta" title="Referenced by existing prescriptions">In use</span>
+                    <% } else { %>
+                      <button type="button" class="danger-ghost" onclick="confirmMedDelete(this, '<%= m.id %>')">Delete</button>
+                      <form id="delete-med-<%= m.id %>" method="POST" action="/doctor/medicines/<%= m.id %>/delete" class="hidden inline-actions">
+                        <button type="submit" class="danger-ghost" style="background: var(--err-bg);">Confirm</button>
+                        <button type="button" class="secondary btn-compact" onclick="cancelMedDelete('<%= m.id %>')">Cancel</button>
+                      </form>
+                    <% } %>
+                  </div>
+                </td>
+              </tr>
+              <tr id="edit-med-row-<%= m.id %>" class="hidden" style="background: var(--bg-subtle);">
+                <td colspan="5">
+                  <form method="POST" action="/doctor/medicines/<%= m.id %>/edit" style="padding: 4px 0;">
+                    <div class="form-row-3" style="align-items: end;">
+                      <div>
+                        <label for="med-name-<%= m.id %>">Medicine Name</label>
+                        <input id="med-name-<%= m.id %>" name="name" type="text" value="<%= m.name %>" required />
+                      </div>
+                      <div>
+                        <label for="med-company-<%= m.id %>">Pharmaceutical Company</label>
+                        <input id="med-company-<%= m.id %>" name="pharmCompany" type="text" value="<%= m.pharmCompany %>" required />
+                      </div>
+                      <div class="inline-actions" style="padding-bottom: 1px;">
+                        <button type="submit" class="btn-compact">Save Changes</button>
+                        <button type="button" class="secondary btn-compact" onclick="toggleMedEdit('<%= m.id %>')">Cancel</button>
+                      </div>
+                    </div>
+                  </form>
+                </td>
               </tr>
             <% }); %>
           </tbody>
@@ -69,15 +106,36 @@
 <script>
   function filterMedicines() {
     var query = (document.getElementById('med-search').value || '').trim().toLowerCase();
-    var rows = document.querySelectorAll('#med-tbody tr');
+    var rows = document.querySelectorAll('#med-tbody tr[data-med-row]');
     var shown = 0;
     for (var i = 0; i < rows.length; i++) {
       var visible = !query || rows[i].dataset.search.indexOf(query) !== -1;
+      var id = rows[i].dataset.medRow;
       rows[i].classList.toggle('hidden', !visible);
+      if (!visible) {
+        var editRow = document.getElementById('edit-med-row-' + id);
+        if (editRow) editRow.classList.add('hidden');
+      }
       if (visible) shown++;
     }
     var countEl = document.getElementById('med-count');
     if (countEl) countEl.textContent = shown + ' shown';
+  }
+
+  function toggleMedEdit(id) {
+    var row = document.getElementById('edit-med-row-' + id);
+    if (row) row.classList.toggle('hidden');
+  }
+
+  function confirmMedDelete(triggerBtn, id) {
+    triggerBtn.classList.add('hidden');
+    document.getElementById('delete-med-' + id).classList.remove('hidden');
+  }
+
+  function cancelMedDelete(id) {
+    var form = document.getElementById('delete-med-' + id);
+    form.classList.add('hidden');
+    form.previousElementSibling.classList.remove('hidden');
   }
 </script>
 

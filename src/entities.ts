@@ -35,6 +35,13 @@ export enum PrescriptionStatus {
   DISCONTINUED = 'DISCONTINUED',
 }
 
+export enum RefillStatus {
+  NONE = 'NONE',
+  REQUESTED = 'REQUESTED',
+  APPROVED = 'APPROVED',
+  DENIED = 'DENIED',
+}
+
 export enum AppointmentStatus {
   SCHEDULED = 'SCHEDULED',
   COMPLETED = 'COMPLETED',
@@ -125,6 +132,11 @@ export interface Prescription {
   notes: string;
   status: PrescriptionStatus;
   prescribedAt: string;
+  refillsTotal: number;
+  refillsUsed: number;
+  refillStatus: RefillStatus;
+  refillRequestedAt: string;
+  refillRequestNote: string;
 }
 
 export interface Appointment {
@@ -138,6 +150,165 @@ export interface Appointment {
   visitNotes: string;
   status: AppointmentStatus;
   createdByUserId: number;
+}
+
+export enum SurgicalCaseStatus {
+  REFERRED = 'REFERRED',
+  PRE_OP = 'PRE_OP',
+  SCHEDULED = 'SCHEDULED',
+  COMPLETED = 'COMPLETED',
+  CANCELLED = 'CANCELLED',
+}
+
+export interface SurgicalCase {
+  id: number;
+  patientFolderId: number;
+  referringOncologistId: number;
+  surgeonId: number;
+  procedureName: string;
+  scheduledDate: string;
+  operatingRoom: string;
+  referralReason: string;
+  preOpNotes: string;
+  postOpNotes: string;
+  status: SurgicalCaseStatus;
+  createdAt: string;
+}
+
+export enum DiagnosticTestCategory {
+  LAB = 'LAB',
+  IMAGING = 'IMAGING',
+  PATHOLOGY = 'PATHOLOGY',
+  MOLECULAR = 'MOLECULAR',
+}
+
+export enum DiagnosticTestStatus {
+  ORDERED = 'ORDERED',
+  PENDING_REVIEW = 'PENDING_REVIEW',
+  COMPLETED = 'COMPLETED',
+  FLAGGED = 'FLAGGED',
+  CANCELLED = 'CANCELLED',
+}
+
+export interface DiagnosticTest {
+  id: number;
+  patientFolderId: number;
+  orderedByDoctorId: number;
+  catalogueNumber: string;
+  testName: string;
+  category: DiagnosticTestCategory;
+  status: DiagnosticTestStatus;
+  orderedAt: string;
+  resultDate: string;
+  resultSummary: string;
+  abnormalFlag: boolean;
+}
+
+export enum BillingCategory {
+  CONSULTATION = 'CONSULTATION',
+  INFUSION = 'INFUSION',
+  DIAGNOSTICS = 'DIAGNOSTICS',
+  SURGERY = 'SURGERY',
+  PHARMACY = 'PHARMACY',
+}
+
+export enum ClaimStatus {
+  DRAFT = 'DRAFT',
+  SUBMITTED = 'SUBMITTED',
+  APPROVED = 'APPROVED',
+  PAID = 'PAID',
+  DENIED = 'DENIED',
+}
+
+export interface BillingClaim {
+  id: number;
+  claimNumber: string;
+  patientFolderId: number;
+  serviceDate: string;
+  category: BillingCategory;
+  description: string;
+  amountCents: number;
+  insuranceCoveredCents: number;
+  patientResponsibilityCents: number;
+  payerLabel: string;
+  status: ClaimStatus;
+  submittedDate: string;
+  resolvedDate: string;
+  notes: string;
+  createdByUserId: number;
+}
+
+export enum WardType {
+  ONCOLOGY = 'ONCOLOGY',
+  SURGICAL = 'SURGICAL',
+  ICU = 'ICU',
+  INFUSION_DAY = 'INFUSION_DAY',
+}
+
+export enum BedStatus {
+  AVAILABLE = 'AVAILABLE',
+  OCCUPIED = 'OCCUPIED',
+  CLEANING = 'CLEANING',
+  MAINTENANCE = 'MAINTENANCE',
+}
+
+export enum AdmissionStatus {
+  ADMITTED = 'ADMITTED',
+  DISCHARGED = 'DISCHARGED',
+}
+
+export interface HospitalBed {
+  id: number;
+  bedCode: string;
+  ward: WardType;
+  roomNumber: string;
+  status: BedStatus;
+  currentAdmissionId: number | null;
+  notes: string;
+}
+
+export interface InpatientAdmission {
+  id: number;
+  admissionNumber: string;
+  patientFolderId: number;
+  bedId: number;
+  attendingDoctorId: number;
+  admittedAt: string;
+  expectedDischargeDate: string;
+  dischargedAt: string;
+  status: AdmissionStatus;
+  admittingDiagnosis: string;
+  wardNotes: string;
+  dischargeSummary: string;
+  dischargeInstructions: string;
+  dischargeMedications: string;
+  followUpPlan: string;
+}
+
+export enum AuditCategory {
+  AUTH = 'AUTH',
+  ADMIN = 'ADMIN',
+  PATIENT = 'PATIENT',
+  APPOINTMENT = 'APPOINTMENT',
+  CLINICAL = 'CLINICAL',
+  DIAGNOSTICS = 'DIAGNOSTICS',
+  PRESCRIPTION = 'PRESCRIPTION',
+  SURGERY = 'SURGERY',
+  MEDICINE = 'MEDICINE',
+  BILLING = 'BILLING',
+  INPATIENT = 'INPATIENT',
+}
+
+export interface AuditLogEntry {
+  id: number;
+  timestamp: string;
+  actorUserId: number | null;
+  actorUsername: string;
+  actorRole: string;
+  category: AuditCategory;
+  action: string;
+  summary: string;
+  targetLabel: string;
 }
 
 export type SafeUser = Omit<User, 'passwordHash'>;
@@ -165,6 +336,11 @@ export function formatEnumLabel(value: string): string {
     .replace(/^SURGEON_TYPE_/, '');
   if (cleaned === 'HERMATOLOGIST') return 'Hematologist';
   if (cleaned === 'NO_SHOW') return 'No Show';
+  if (cleaned === 'PRE_OP') return 'Pre-Op';
+  if (cleaned === 'PENDING_REVIEW') return 'Pending Review';
+  if (cleaned === 'LAB') return 'Lab';
+  if (cleaned === 'ICU') return 'ICU';
+  if (cleaned === 'INFUSION_DAY') return 'Infusion Day';
   return cleaned
     .toLowerCase()
     .split('_')

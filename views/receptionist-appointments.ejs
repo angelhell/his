@@ -33,7 +33,11 @@
 <section class="panel">
   <div class="panel-header">
     <h2>Clinic Schedule</h2>
-    <span class="panel-meta tabular" id="appt-count"><%= appointments.length %> shown</span>
+    <div class="panel-actions no-print">
+      <span class="panel-meta tabular" id="appt-count"><%= appointments.length %> shown</span>
+      <a href="/receptionist/reports/appointments.csv" class="btn secondary btn-compact">Export CSV</a>
+      <button type="button" class="secondary btn-compact" onclick="window.print()">Print</button>
+    </div>
   </div>
 
   <div class="toolbar">

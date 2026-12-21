@@ -1,0 +1,150 @@
+<%- include('partials/header') %>
+
+<div class="page-header">
+  <div>
+    <h1>Hospital Operations Report</h1>
+    <p class="page-subtitle">Consolidated census, specialist staffing, billing &amp; insurance reconciliation, and recent audit activity as of <span class="mono"><%= generatedAt %></span>.</p>
+  </div>
+</div>
+
+<section class="panel no-print">
+  <div class="panel-header">
+    <h2>Export Data &amp; Print</h2>
+    <span class="panel-meta">Spreadsheet-safe CSV downloads &amp; print-ready summary</span>
+  </div>
+  <div class="inline-actions" style="flex-wrap: wrap;">
+    <button type="button" onclick="window.print()">Print Report</button>
+    <a href="/admin/reports/billing.csv" class="btn secondary">Billing Claims CSV</a>
+    <a href="/admin/reports/folders.csv" class="btn secondary">Patient Folders CSV</a>
+    <a href="/admin/reports/audit.csv" class="btn secondary">Audit Log CSV</a>
+  </div>
+</section>
+
+<section class="kpi-strip" aria-label="Operational summary">
+  <div class="kpi-cell">
+    <p class="kpi-label">Patient Folders</p>
+    <p class="kpi-value tabular"><%= patientFolders.length %></p>
+    <p class="kpi-note"><%= oncologists.length %> oncologists · <%= surgeons.length %> surgeons</p>
+  </div>
+  <div class="kpi-cell">
+    <p class="kpi-label">Total Billed</p>
+    <p class="kpi-value tabular"><%= formatCurrency(billingSummary.totalBilledCents) %></p>
+    <p class="kpi-note"><%= billingSummary.totalClaims %> claims on file</p>
+  </div>
+  <div class="kpi-cell">
+    <p class="kpi-label">Collected (Paid)</p>
+    <p class="kpi-value tabular" style="color: var(--ok-text);"><%= formatCurrency(billingSummary.totalCollectedCents) %></p>
+    <p class="kpi-note"><%= billingSummary.paidCount %> paid claim(s)</p>
+  </div>
+  <div class="kpi-cell">
+    <p class="kpi-label">Outstanding</p>
+    <p class="kpi-value tabular" style="<%= billingSummary.deniedCount > 0 ? 'color: var(--err-text);' : '' %>"><%= formatCurrency(billingSummary.totalOutstandingCents) %></p>
+    <p class="kpi-note"><%= billingSummary.deniedCount %> denied · <%= openSurgicalCaseCount %> open surgical case(s)</p>
+  </div>
+</section>
+
+<div class="grid-2">
+  <section class="panel">
+    <div class="panel-header">
+      <h2>Patient Folder Census</h2>
+      <span class="panel-meta tabular"><%= patientFolders.length %> active</span>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Folder / Patient</th>
+            <th>Oncologist</th>
+            <th>Visits</th>
+            <th>Diagnostics</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% patientFolders.forEach(function(f) { %>
+            <tr>
+              <td>
+                <div class="row-title"><%= f.patientName %></div>
+                <div class="row-sub mono">#<%= f.id %> · <%= f.patientIdCode %></div>
+              </td>
+              <td><%= f.oncologistName %></td>
+              <td class="tabular"><%= f.upcomingAppointmentCount %> up / <%= f.appointmentCount %></td>
+              <td class="tabular">
+                <%= f.diagnosticTestCount %> total
+                <% if (f.flaggedTestCount > 0) { %>
+                  <div class="row-sub" style="color: var(--err-text); font-weight: 600;"><%= f.flaggedTestCount %> flagged</div>
+                <% } %>
+              </td>
+            </tr>
+          <% }); %>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-header">
+      <h2>Claims Breakdown by Status</h2>
+      <span class="panel-meta tabular"><%= claims.length %> total</span>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Status</th>
+            <th class="num">Claims</th>
+            <th class="num">Total Charge</th>
+            <th class="num">Ins. Covered</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% claimStatuses.forEach(function(status) { %>
+            <%
+              var subset = claims.filter(function(c) { return c.status === status; });
+              var totalCents = subset.reduce(function(sum, c) { return sum + c.amountCents; }, 0);
+              var covCents = subset.reduce(function(sum, c) { return sum + c.insuranceCoveredCents; }, 0);
+            %>
+            <tr>
+              <td><span class="status-<%= status.toLowerCase() %>"><%= formatEnumLabel(status) %></span></td>
+              <td class="num tabular"><%= subset.length %></td>
+              <td class="num mono"><%= formatCurrency(totalCents) %></td>
+              <td class="num mono"><%= formatCurrency(covCents) %></td>
+            </tr>
+          <% }); %>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+
+<section class="panel">
+  <div class="panel-header">
+    <h2>Recent Audit Activity</h2>
+    <span class="panel-meta tabular">Latest <%= Math.min(recentAuditLogs.length, 10) %> event(s)</span>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Timestamp (UTC)</th>
+          <th>Actor</th>
+          <th>Category</th>
+          <th>Action</th>
+          <th>Summary</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% recentAuditLogs.forEach(function(ev) { %>
+          <tr>
+            <td class="mono" style="white-space: nowrap;"><%= ev.timestamp.replace('T', ' ').slice(0, 16) %></td>
+            <td style="white-space: nowrap;"><%= ev.actorUsername %> <span class="meta-sep">·</span> <span style="color: var(--text-muted);"><%= ev.actorRole %></span></td>
+            <td><%= formatEnumLabel(ev.category) %></td>
+            <td class="mono" style="white-space: nowrap;"><%= ev.action %></td>
+            <td style="color: var(--text-secondary);"><%= ev.summary %></td>
+          </tr>
+        <% }); %>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<%- include('partials/footer') %>

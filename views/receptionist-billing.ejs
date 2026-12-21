@@ -1,0 +1,290 @@
+<%- include('partials/header') %>
+
+<div class="page-header">
+  <div>
+    <h1>Billing &amp; Insurance Claims</h1>
+    <p class="page-subtitle">Create service charges, track payer adjudication and denials, record coverage splits, and export statements or CSV reports.</p>
+  </div>
+</div>
+
+<section class="kpi-strip" aria-label="Billing summary">
+  <div class="kpi-cell">
+    <p class="kpi-label">Total Billed</p>
+    <p class="kpi-value tabular"><%= formatCurrency(billingSummary.totalBilledCents) %></p>
+    <p class="kpi-note"><%= billingSummary.totalClaims %> total claim(s)</p>
+  </div>
+  <div class="kpi-cell">
+    <p class="kpi-label">Insurance Covered</p>
+    <p class="kpi-value tabular"><%= formatCurrency(billingSummary.totalCoveredCents) %></p>
+    <p class="kpi-note"><%= formatCurrency(billingSummary.totalPatientDueCents) %> patient due</p>
+  </div>
+  <div class="kpi-cell">
+    <p class="kpi-label">Collected (Paid)</p>
+    <p class="kpi-value tabular" style="color: var(--ok-text);"><%= formatCurrency(billingSummary.totalCollectedCents) %></p>
+    <p class="kpi-note"><%= billingSummary.paidCount %> settled claim(s)</p>
+  </div>
+  <div class="kpi-cell">
+    <p class="kpi-label">Outstanding</p>
+    <p class="kpi-value tabular" style="<%= billingSummary.deniedCount > 0 ? 'color: var(--err-text);' : '' %>"><%= formatCurrency(billingSummary.totalOutstandingCents) %></p>
+    <p class="kpi-note"><%= billingSummary.deniedCount %> denied · <%= billingSummary.submittedCount %> submitted</p>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="panel-header">
+    <h2>Claims Ledger</h2>
+    <div class="panel-actions no-print">
+      <span class="panel-meta tabular" id="claim-count"><%= claims.length %> shown</span>
+      <a href="/receptionist/reports/billing.csv" class="btn secondary btn-compact">Export CSV</a>
+      <button type="button" class="secondary btn-compact" onclick="window.print()">Print Ledger</button>
+    </div>
+  </div>
+
+  <% if (claims.length === 0) { %>
+    <div class="empty-state">
+      <strong>No billing claims yet</strong>
+      Create a charge or insurance claim using the form below.
+    </div>
+  <% } else { %>
+    <div class="toolbar">
+      <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center; max-width: 100%; flex: 1 1 360px;">
+        <input
+          type="search"
+          id="claim-search"
+          class="search-input"
+          placeholder="Search claim #, patient, payer..."
+          oninput="filterClaims()"
+          aria-label="Search billing claims"
+        />
+        <select id="claim-cat" onchange="filterClaims()" aria-label="Filter by billing category" style="width: auto; flex: 0 0 auto;">
+          <option value="ALL">All Categories</option>
+          <% billingCategories.forEach(function(c) { %>
+            <option value="<%= c %>"><%= formatEnumLabel(c) %></option>
+          <% }); %>
+        </select>
+      </div>
+      <div class="segmented" role="group" aria-label="Filter claims by status">
+        <button type="button" class="active" data-status="ALL" onclick="setClaimStatus(this)">All</button>
+        <button type="button" data-status="DENIED" onclick="setClaimStatus(this)">Denied</button>
+        <button type="button" data-status="SUBMITTED" onclick="setClaimStatus(this)">Submitted</button>
+        <button type="button" data-status="DRAFT" onclick="setClaimStatus(this)">Draft</button>
+        <button type="button" data-status="APPROVED" onclick="setClaimStatus(this)">Approved</button>
+        <button type="button" data-status="PAID" onclick="setClaimStatus(this)">Paid</button>
+      </div>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Claim #</th>
+            <th>Patient &amp; Service</th>
+            <th>Payer</th>
+            <th class="num">Total</th>
+            <th class="num">Ins. / Patient</th>
+            <th>Status</th>
+            <th class="num no-print">Actions</th>
+          </tr>
+        </thead>
+        <tbody id="claim-tbody">
+          <% claims.forEach(function(c) { %>
+            <tr
+              data-claim-row="<%= c.id %>"
+              data-status="<%= c.status %>"
+              data-category="<%= c.category %>"
+              data-search="<%= (c.claimNumber + ' ' + c.patientName + ' ' + c.patientIdCode + ' ' + c.payerLabel + ' ' + c.description + ' ' + c.category).toLowerCase() %>"
+            >
+              <td style="white-space: nowrap;">
+                <div class="mono" style="font-weight: 500;"><%= c.claimNumber %></div>
+                <div class="row-sub mono"><%= c.serviceDate %></div>
+              </td>
+              <td>
+                <div class="row-title"><%= c.patientName %> <span class="meta-sep">·</span> <span class="mono" style="font-weight: 400;"><%= c.patientIdCode %></span></div>
+                <div class="row-sub"><%= formatEnumLabel(c.category) %> · <%= c.description %></div>
+                <% if (c.notes) { %>
+                  <div class="row-sub" style="color: var(--text-secondary); max-width: 340px;"><%= c.notes %></div>
+                <% } %>
+              </td>
+              <td style="white-space: nowrap;">
+                <div><%= c.payerLabel %></div>
+                <div class="row-sub"><%= c.insuranceType === 'PRIVATE' ? 'Private' : 'National' %></div>
+              </td>
+              <td class="num mono" style="white-space: nowrap; font-weight: 600;"><%= c.amountFormatted %></td>
+              <td class="num" style="white-space: nowrap;">
+                <div class="mono"><%= c.coveredFormatted %></div>
+                <div class="row-sub mono">Due <%= c.patientDueFormatted %></div>
+              </td>
+              <td style="white-space: nowrap;">
+                <span class="status-<%= c.status.toLowerCase() %>"><%= formatEnumLabel(c.status) %></span>
+              </td>
+              <td class="num no-print" style="white-space: nowrap;">
+                <div class="inline-actions" style="justify-content: flex-end;">
+                  <button type="button" class="secondary btn-compact" onclick="toggleClaimEdit('<%= c.id %>')">Update</button>
+                  <a href="/billing/<%= c.id %>/statement" class="btn secondary btn-compact">Statement</a>
+                  <button type="button" class="danger-ghost" onclick="confirmClaimDelete(this, '<%= c.id %>')">Delete</button>
+                  <form id="delete-claim-<%= c.id %>" method="POST" action="/receptionist/billing/<%= c.id %>/delete" class="hidden inline-actions">
+                    <button type="submit" class="danger-ghost" style="background: var(--err-bg);">Confirm</button>
+                    <button type="button" class="secondary btn-compact" onclick="cancelClaimDelete('<%= c.id %>')">Cancel</button>
+                  </form>
+                </div>
+              </td>
+            </tr>
+            <tr id="edit-claim-row-<%= c.id %>" class="hidden no-print" style="background: var(--bg-subtle);">
+              <td colspan="7">
+                <form method="POST" action="/receptionist/billing/<%= c.id %>/update" style="padding: 6px 0;">
+                  <div class="form-row-3">
+                    <div>
+                      <label for="claim-status-<%= c.id %>">Claim Status</label>
+                      <select id="claim-status-<%= c.id %>" name="status">
+                        <% claimStatuses.forEach(function(s) { %>
+                          <option value="<%= s %>" <%= c.status === s ? 'selected' : '' %>><%= formatEnumLabel(s) %></option>
+                        <% }); %>
+                      </select>
+                    </div>
+                    <div>
+                      <label for="claim-cov-<%= c.id %>">Insurance Covered (USD, max <%= c.amountFormatted %>)</label>
+                      <input id="claim-cov-<%= c.id %>" name="insuranceCovered" type="text" value="<%= (c.insuranceCoveredCents / 100).toFixed(2) %>" />
+                    </div>
+                    <div>
+                      <label for="claim-notes-<%= c.id %>">Adjudication Notes</label>
+                      <input id="claim-notes-<%= c.id %>" name="notes" type="text" value="<%= c.notes %>" placeholder="Payer reference, denial reason, appeal status..." />
+                    </div>
+                  </div>
+                  <div class="inline-actions" style="margin-top: 12px;">
+                    <button type="submit" class="btn-compact">Save Claim</button>
+                    <button type="button" class="secondary btn-compact" onclick="toggleClaimEdit('<%= c.id %>')">Cancel</button>
+                  </div>
+                </form>
+              </td>
+            </tr>
+          <% }); %>
+        </tbody>
+      </table>
+    </div>
+  <% } %>
+</section>
+
+<section class="panel no-print" id="new-claim">
+  <div class="panel-header">
+    <h2>Create Billing Claim</h2>
+    <span class="panel-meta">Payer details populate automatically from the patient's insurance policy</span>
+  </div>
+  <% if (folders.length === 0) { %>
+    <div class="empty-state"><strong>No active patient folders</strong>Open a patient folder before creating billing claims.</div>
+  <% } else { %>
+    <form method="POST" action="/receptionist/billing">
+      <div class="form-row-3">
+        <div>
+          <label for="new-folder">Patient Folder</label>
+          <select id="new-folder" name="folderId" required>
+            <option value="">Select patient folder</option>
+            <% folders.forEach(function(p) { %>
+              <option value="<%= p.folder.id %>"><%= p.name %> <%= p.surname %> · <%= p.idCode %> (<%= p.insurance.type === 'PRIVATE' ? p.insurance.companyName : 'National' %>)</option>
+            <% }); %>
+          </select>
+        </div>
+        <div>
+          <label for="new-date">Service Date</label>
+          <input id="new-date" name="serviceDate" type="date" value="<%= today %>" required />
+        </div>
+        <div>
+          <label for="new-cat">Service Category</label>
+          <select id="new-cat" name="category" required>
+            <% billingCategories.forEach(function(c) { %>
+              <option value="<%= c %>"><%= formatEnumLabel(c) %></option>
+            <% }); %>
+          </select>
+        </div>
+      </div>
+
+      <div class="form-row-3">
+        <div>
+          <label for="new-desc">Service Description</label>
+          <input id="new-desc" name="description" type="text" placeholder="e.g. Cycle 2 Paclitaxel infusion" required />
+        </div>
+        <div>
+          <label for="new-amount">Total Charge (USD)</label>
+          <input id="new-amount" name="amount" type="text" placeholder="1250.00" required />
+        </div>
+        <div>
+          <label for="new-covered">Insurance Covered (USD)</label>
+          <input id="new-covered" name="insuranceCovered" type="text" placeholder="1000.00" />
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div>
+          <label for="new-status">Initial Claim Status</label>
+          <select id="new-status" name="status">
+            <% claimStatuses.forEach(function(s) { %>
+              <option value="<%= s %>" <%= s === 'SUBMITTED' ? 'selected' : '' %>><%= formatEnumLabel(s) %></option>
+            <% }); %>
+          </select>
+        </div>
+        <div>
+          <label for="new-notes">Notes (optional)</label>
+          <input id="new-notes" name="notes" type="text" placeholder="Pre-auth code, attached diagnostic code..." />
+        </div>
+      </div>
+
+      <div style="margin-top: 14px;">
+        <button type="submit">Create Claim</button>
+      </div>
+    </form>
+  <% } %>
+</section>
+
+<script>
+  var activeClaimStatus = 'ALL';
+
+  function setClaimStatus(btn) {
+    activeClaimStatus = btn.dataset.status || 'ALL';
+    var buttons = btn.parentElement.querySelectorAll('button');
+    for (var i = 0; i < buttons.length; i++) {
+      buttons[i].classList.toggle('active', buttons[i] === btn);
+    }
+    filterClaims();
+  }
+
+  function filterClaims() {
+    var qEl = document.getElementById('claim-search');
+    var catEl = document.getElementById('claim-cat');
+    var query = qEl ? (qEl.value || '').trim().toLowerCase() : '';
+    var cat = catEl ? catEl.value : 'ALL';
+    var rows = document.querySelectorAll('#claim-tbody tr[data-claim-row]');
+    var shown = 0;
+    for (var i = 0; i < rows.length; i++) {
+      var id = rows[i].dataset.claimRow;
+      var matchesQ = !query || rows[i].dataset.search.indexOf(query) !== -1;
+      var matchesC = cat === 'ALL' || rows[i].dataset.category === cat;
+      var matchesS = activeClaimStatus === 'ALL' || rows[i].dataset.status === activeClaimStatus;
+      var visible = matchesQ && matchesC && matchesS;
+      rows[i].classList.toggle('hidden', !visible);
+      if (!visible) {
+        var editRow = document.getElementById('edit-claim-row-' + id);
+        if (editRow) editRow.classList.add('hidden');
+      }
+      if (visible) shown++;
+    }
+    var countEl = document.getElementById('claim-count');
+    if (countEl) countEl.textContent = shown + ' shown';
+  }
+
+  function toggleClaimEdit(id) {
+    var row = document.getElementById('edit-claim-row-' + id);
+    if (row) row.classList.toggle('hidden');
+  }
+
+  function confirmClaimDelete(triggerBtn, id) {
+    triggerBtn.classList.add('hidden');
+    document.getElementById('delete-claim-' + id).classList.remove('hidden');
+  }
+
+  function cancelClaimDelete(id) {
+    var form = document.getElementById('delete-claim-' + id);
+    form.classList.add('hidden');
+    form.previousElementSibling.classList.remove('hidden');
+  }
+</script>
+
+<%- include('partials/footer') %>

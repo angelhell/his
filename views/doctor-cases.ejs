@@ -1,0 +1,219 @@
+<%- include('partials/header') %>
+
+<div class="page-header">
+  <div>
+    <h1>Surgical Cases</h1>
+    <p class="page-subtitle">
+      <% if (doctorKind === 'SURGEON') { %>
+        Review incoming referrals, assign operating rooms, and maintain pre-op and post-op surgical notes.
+      <% } else { %>
+        Track surgical referrals across your assigned patients and submit new referrals to the surgical roster.
+      <% } %>
+    </p>
+  </div>
+</div>
+
+<%
+  var referredPreOpCount = surgicalCases.filter(function(c) {
+    return c.status === 'REFERRED' || c.status === 'PRE_OP';
+  }).length;
+  var scheduledCaseCount = surgicalCases.filter(function(c) {
+    return c.status === 'SCHEDULED';
+  }).length;
+  var completedCaseCount = surgicalCases.filter(function(c) {
+    return c.status === 'COMPLETED';
+  }).length;
+%>
+
+<section class="kpi-strip" aria-label="Surgical summary">
+  <div class="kpi-cell">
+    <p class="kpi-label">Total Cases</p>
+    <p class="kpi-value"><%= surgicalCases.length %></p>
+    <p class="kpi-note"><%= doctorKind === 'SURGEON' ? 'Assigned to you' : 'Across your folders' %></p>
+  </div>
+  <div class="kpi-cell">
+    <p class="kpi-label">Referred / Pre-Op</p>
+    <p class="kpi-value"><%= referredPreOpCount %></p>
+    <p class="kpi-note">Awaiting OR booking</p>
+  </div>
+  <div class="kpi-cell">
+    <p class="kpi-label">Scheduled</p>
+    <p class="kpi-value"><%= scheduledCaseCount %></p>
+    <p class="kpi-note">Confirmed on OR board</p>
+  </div>
+  <div class="kpi-cell">
+    <p class="kpi-label">Completed</p>
+    <p class="kpi-value"><%= completedCaseCount %></p>
+    <p class="kpi-note">Post-op notes recorded</p>
+  </div>
+</section>
+
+<% var showReferralForm = doctorKind !== 'SURGEON' && patientFolders.length > 0 && surgeons.length > 0; %>
+<div class="<%= showReferralForm ? 'grid-main-side' : '' %>">
+  <section class="panel">
+    <div class="panel-header">
+      <h2>Case Roster</h2>
+      <div class="panel-actions no-print">
+        <span class="panel-meta tabular" id="case-count"><%= surgicalCases.length %> shown</span>
+        <a href="/doctor/reports/cases.csv" class="btn secondary btn-compact">Export CSV</a>
+        <button type="button" class="secondary btn-compact" onclick="window.print()">Print</button>
+      </div>
+    </div>
+
+    <% if (surgicalCases.length === 0) { %>
+      <div class="empty-state">
+        <strong>No surgical cases yet</strong>
+        <% if (doctorKind === 'SURGEON') { %>
+          When an oncologist refers a patient to you, the case will appear here.
+        <% } else { %>
+          Submit a surgical referral using the form to coordinate care with a surgeon.
+        <% } %>
+      </div>
+    <% } else { %>
+      <div class="toolbar">
+        <input
+          type="search"
+          id="case-search"
+          class="search-input"
+          placeholder="Search patient, procedure, OR, or doctor..."
+          oninput="filterCases()"
+          aria-label="Search surgical cases"
+        />
+        <div class="segmented" role="group" aria-label="Filter surgical status">
+          <button type="button" class="active" data-status="ALL" onclick="setCaseFilter(this)">All</button>
+          <button type="button" data-status="REFERRED" onclick="setCaseFilter(this)">Referred</button>
+          <button type="button" data-status="PRE_OP" onclick="setCaseFilter(this)">Pre-Op</button>
+          <button type="button" data-status="SCHEDULED" onclick="setCaseFilter(this)">Scheduled</button>
+          <button type="button" data-status="COMPLETED" onclick="setCaseFilter(this)">Completed</button>
+          <button type="button" data-status="CANCELLED" onclick="setCaseFilter(this)">Cancelled</button>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Patient</th>
+              <th>Procedure</th>
+              <th>Schedule / OR</th>
+              <th>Status</th>
+              <th class="num"></th>
+            </tr>
+          </thead>
+          <tbody id="cases-tbody">
+            <% surgicalCases.forEach(function(sc) { %>
+              <tr
+                data-status="<%= sc.status %>"
+                data-search="<%= (sc.patientName + ' ' + sc.patientIdCode + ' ' + sc.procedureName + ' ' + sc.operatingRoom + ' ' + sc.surgeonName + ' ' + sc.referringDoctorName).toLowerCase() %>"
+              >
+                <td>
+                  <div class="row-title"><%= sc.patientName %></div>
+                  <div class="row-sub mono"><%= sc.patientIdCode %> · Folder #<%= sc.folderId %></div>
+                </td>
+                <td>
+                  <div class="row-title"><%= sc.procedureName %></div>
+                  <div class="row-sub">
+                    <% if (doctorKind === 'SURGEON') { %>
+                      Ref. <%= sc.referringDoctorName %>
+                    <% } else { %>
+                      <%= sc.surgeonName %>
+                    <% } %>
+                  </div>
+                </td>
+                <td>
+                  <% if (sc.scheduledDate) { %>
+                    <div class="mono"><%= sc.scheduledDate %></div>
+                  <% } else { %>
+                    <div style="color: var(--text-muted);">Unscheduled</div>
+                  <% } %>
+                  <div class="row-sub mono"><%= sc.operatingRoom || 'OR TBD' %></div>
+                </td>
+                <td>
+                  <span class="status-<%= sc.status.toLowerCase() %>"><%= formatEnumLabel(sc.status) %></span>
+                </td>
+                <td class="num">
+                  <a href="/doctor/cases/<%= sc.id %>" class="btn secondary btn-compact">Open Case</a>
+                </td>
+              </tr>
+            <% }); %>
+          </tbody>
+        </table>
+      </div>
+    <% } %>
+  </section>
+
+  <% if (showReferralForm) { %>
+    <section class="panel" id="referral-form">
+      <div class="panel-header">
+        <h2>Refer Patient to Surgeon</h2>
+      </div>
+      <form method="POST" action="/doctor/cases/refer">
+        <label for="ref-folder">Patient Folder</label>
+        <select id="ref-folder" name="folderId" required>
+          <option value="">Select patient folder</option>
+          <% patientFolders.forEach(function(f) { %>
+            <option value="<%= f.id %>"><%= f.patientName %> · <%= f.patientIdCode %></option>
+          <% }); %>
+        </select>
+
+        <label for="ref-surgeon">Surgeon</label>
+        <select id="ref-surgeon" name="surgeonId" required>
+          <option value="">Select surgeon</option>
+          <% surgeons.forEach(function(s) { %>
+            <option value="<%= s.id %>">Dr. <%= s.name %> <%= s.surname %> · <%= formatEnumLabel(s.surgeonType) %></option>
+          <% }); %>
+        </select>
+
+        <label for="ref-procedure">Procedure Name</label>
+        <input id="ref-procedure" name="procedureName" type="text" placeholder="e.g. Port-a-Cath Placement" required />
+
+        <label for="ref-reason">Referral Reason</label>
+        <textarea id="ref-reason" name="referralReason" style="min-height: 76px;" placeholder="Clinical indication and urgency..." required></textarea>
+
+        <div class="form-row">
+          <div>
+            <label for="ref-date">Preferred Date (optional)</label>
+            <input id="ref-date" name="scheduledDate" type="date" min="<%= today %>" />
+          </div>
+          <div>
+            <label for="ref-or">Operating Room (optional)</label>
+            <input id="ref-or" name="operatingRoom" type="text" placeholder="e.g. OR-1" />
+          </div>
+        </div>
+
+        <button type="submit" style="width: 100%;">Submit Referral</button>
+      </form>
+    </section>
+  <% } %>
+</div>
+
+<script>
+  var activeCaseStatus = 'ALL';
+
+  function setCaseFilter(btn) {
+    activeCaseStatus = btn.dataset.status || 'ALL';
+    var buttons = btn.parentElement.querySelectorAll('button');
+    for (var i = 0; i < buttons.length; i++) {
+      buttons[i].classList.toggle('active', buttons[i] === btn);
+    }
+    filterCases();
+  }
+
+  function filterCases() {
+    var searchEl = document.getElementById('case-search');
+    var query = searchEl ? (searchEl.value || '').trim().toLowerCase() : '';
+    var rows = document.querySelectorAll('#cases-tbody tr');
+    var shown = 0;
+    for (var i = 0; i < rows.length; i++) {
+      var matchesQuery = !query || rows[i].dataset.search.indexOf(query) !== -1;
+      var matchesStatus = activeCaseStatus === 'ALL' || rows[i].dataset.status === activeCaseStatus;
+      var visible = matchesQuery && matchesStatus;
+      rows[i].classList.toggle('hidden', !visible);
+      if (visible) shown++;
+    }
+    var countEl = document.getElementById('case-count');
+    if (countEl) countEl.textContent = shown + ' shown';
+  }
+</script>
+
+<%- include('partials/footer') %>

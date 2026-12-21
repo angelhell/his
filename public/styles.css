@@ -478,9 +478,11 @@ a:hover {
   flex-wrap: wrap;
 }
 
-.search-input {
+input[type="search"].search-input,
+.toolbar .search-input {
   width: 280px;
   max-width: 100%;
+  flex: 0 1 280px;
   padding: 8px 12px;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
@@ -654,7 +656,8 @@ button.danger-ghost:hover {
   background: var(--err-bg);
 }
 
-button.btn-compact {
+button.btn-compact,
+.btn.btn-compact {
   margin-top: 0;
   padding: 5px 10px;
   min-height: 30px;
@@ -761,9 +764,22 @@ td.num, th.num {
   font-weight: 600;
 }
 
-.status-no_show {
+.status-no_show,
+.status-pre_op,
+.status-pending_review {
   color: var(--warn-text);
   font-weight: 600;
+}
+
+.status-referred,
+.status-ordered {
+  color: #1d4ed8;
+  font-weight: 600;
+}
+
+.status-flagged {
+  color: var(--err-text);
+  font-weight: 700;
 }
 
 /* ---------- Visit timeline ---------- */
@@ -934,6 +950,13 @@ input[type="time"]:focus-visible {
   flex-wrap: nowrap;
 }
 
+.inline-actions button,
+.inline-actions .btn,
+.panel-actions button,
+.panel-actions .btn {
+  margin-top: 0;
+}
+
 .inline-actions form {
   margin: 0;
 }
@@ -1008,6 +1031,76 @@ input[type="time"]:focus-visible {
   }
 }
 
+.status-draft {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.status-submitted {
+  color: #1d4ed8;
+  font-weight: 600;
+}
+
+.status-approved {
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
+.status-paid {
+  color: var(--ok-text);
+  font-weight: 600;
+}
+
+.status-denied {
+  color: var(--err-text);
+  font-weight: 600;
+}
+
+.panel-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.statement-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  margin-bottom: 20px;
+}
+
+.statement-totals {
+  max-width: 340px;
+  margin-left: auto;
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+
+.statement-totals-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 6px 0;
+  font-size: 13.5px;
+  color: var(--text-secondary);
+}
+
+.statement-totals-row.strong {
+  border-top: 1px solid var(--border-strong);
+  margin-top: 6px;
+  padding-top: 10px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+@media (max-width: 680px) {
+  .statement-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 .print-only {
   display: none;
 }
@@ -1019,7 +1112,9 @@ input[type="time"]:focus-visible {
   .sidebar,
   .topbar,
   .no-print,
-  .flash {
+  .flash,
+  .tab-bar,
+  .toolbar {
     display: none !important;
   }
   .app-shell {
@@ -1033,6 +1128,146 @@ input[type="time"]:focus-visible {
     border-color: #cccccc;
     break-inside: avoid;
   }
+}
+
+/* ---------- Inpatient ward & bed board ---------- */
+.status-available {
+  color: var(--ok-text);
+  font-weight: 600;
+}
+
+.status-occupied,
+.status-admitted {
+  color: #1d4ed8;
+  font-weight: 600;
+}
+
+.status-cleaning,
+.status-requested {
+  color: var(--warn-text);
+  font-weight: 600;
+}
+
+.status-maintenance,
+.status-discharged,
+.status-none {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.bed-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 14px;
+}
+
+.bed-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-left-width: 3px;
+  border-radius: var(--radius-sm);
+  padding: 13px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.bed-card.bed-available {
+  border-left-color: #15803d;
+}
+
+.bed-card.bed-occupied {
+  border-left-color: #1d4ed8;
+}
+
+.bed-card.bed-cleaning {
+  border-left-color: #b45309;
+}
+
+.bed-card.bed-maintenance {
+  border-left-color: var(--text-muted);
+}
+
+.bed-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.bed-code {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.bed-meta {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.bed-occupant {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin-top: 2px;
+}
+
+.bed-notes {
+  font-size: 12px;
+  color: var(--text-secondary);
+  line-height: 1.4;
+}
+
+.bed-card-footer {
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.bed-card-footer select {
+  padding: 4px 7px;
+  font-size: 12px;
+  width: auto;
+}
+
+.inline-edit-row td {
+  background: var(--bg-subtle);
+  padding: 14px 16px;
+}
+
+.discharge-doc-section {
+  padding: 14px 0;
+  border-top: 1px solid var(--border);
+}
+
+.discharge-doc-section h3 {
+  font-size: 13px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  margin: 0 0 6px;
+}
+
+.discharge-doc-section p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--text-primary);
+  white-space: pre-line;
+}
+
+.refill-note {
+  font-size: 12px;
+  color: var(--text-secondary);
+  margin-top: 3px;
+  max-width: 240px;
 }
 
 @media (prefers-reduced-motion: reduce) {

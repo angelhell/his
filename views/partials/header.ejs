@@ -19,19 +19,44 @@
       <a class="brand-mark" href="/">HospitalApp</a>
       <nav class="sidebar-nav" aria-label="Workspace navigation">
         <% if (session.userRole === 'ROLE_DOCTOR') { %>
-          <div class="sidebar-section-label">Clinical Workspace</div>
-          <a href="/doctor" class="<%= activeNav === 'folders' ? 'active' : '' %>">
-            <span>Patient Folders</span>
-          </a>
-          <a href="/doctor/appointments" class="<%= activeNav === 'appointments' ? 'active' : '' %>">
-            <span>Appointments</span>
-          </a>
-          <a href="/doctor/prescriptions" class="<%= activeNav === 'prescriptions' ? 'active' : '' %>">
-            <span>Prescriptions</span>
-          </a>
-          <a href="/doctor/medicines" class="<%= activeNav === 'medicines' ? 'active' : '' %>">
-            <span>Medicine Catalogue</span>
-          </a>
+          <% if (session.doctorKind === 'SURGEON') { %>
+            <div class="sidebar-section-label">Surgical Workspace</div>
+            <a href="/doctor/cases" class="<%= activeNav === 'cases' ? 'active' : '' %>">
+              <span>Surgical Cases</span>
+            </a>
+            <a href="/inpatient" class="<%= activeNav === 'inpatient' ? 'active' : '' %>">
+              <span>Inpatient &amp; Beds</span>
+            </a>
+            <a href="/doctor/diagnostics" class="<%= activeNav === 'diagnostics' ? 'active' : '' %>">
+              <span>Diagnostics</span>
+            </a>
+            <a href="/doctor/medicines" class="<%= activeNav === 'medicines' ? 'active' : '' %>">
+              <span>Medicine Catalogue</span>
+            </a>
+          <% } else { %>
+            <div class="sidebar-section-label">Clinical Workspace</div>
+            <a href="/doctor" class="<%= activeNav === 'folders' ? 'active' : '' %>">
+              <span>Patient Folders</span>
+            </a>
+            <a href="/doctor/diagnostics" class="<%= activeNav === 'diagnostics' ? 'active' : '' %>">
+              <span>Diagnostics</span>
+            </a>
+            <a href="/doctor/appointments" class="<%= activeNav === 'appointments' ? 'active' : '' %>">
+              <span>Appointments</span>
+            </a>
+            <a href="/doctor/cases" class="<%= activeNav === 'cases' ? 'active' : '' %>">
+              <span>Surgical Cases</span>
+            </a>
+            <a href="/inpatient" class="<%= activeNav === 'inpatient' ? 'active' : '' %>">
+              <span>Inpatient &amp; Beds</span>
+            </a>
+            <a href="/doctor/prescriptions" class="<%= activeNav === 'prescriptions' ? 'active' : '' %>">
+              <span>Prescriptions</span>
+            </a>
+            <a href="/doctor/medicines" class="<%= activeNav === 'medicines' ? 'active' : '' %>">
+              <span>Medicine Catalogue</span>
+            </a>
+          <% } %>
         <% } else if (session.userRole === 'ROLE_RECEPTIONIST') { %>
           <div class="sidebar-section-label">Front Desk</div>
           <a href="/receptionist" class="<%= activeNav === 'patients' ? 'active' : '' %>">
@@ -39,6 +64,12 @@
           </a>
           <a href="/receptionist/appointments" class="<%= activeNav === 'appointments' ? 'active' : '' %>">
             <span>Appointments</span>
+          </a>
+          <a href="/inpatient" class="<%= activeNav === 'inpatient' ? 'active' : '' %>">
+            <span>Inpatient &amp; Beds</span>
+          </a>
+          <a href="/receptionist/billing" class="<%= activeNav === 'billing' ? 'active' : '' %>">
+            <span>Billing &amp; Claims</span>
           </a>
           <a href="/receptionist#intake-form">
             <span>Open New Folder</span>
@@ -51,8 +82,20 @@
           <a href="/admin?tab=folders" class="<%= activeNav === 'folders' ? 'active' : '' %>">
             <span>Patient Folders</span>
           </a>
+          <a href="/inpatient" class="<%= activeNav === 'inpatient' ? 'active' : '' %>">
+            <span>Inpatient &amp; Beds</span>
+          </a>
+          <a href="/admin?tab=billing" class="<%= activeNav === 'billing' ? 'active' : '' %>">
+            <span>Billing &amp; Claims</span>
+          </a>
           <a href="/admin?tab=staff" class="<%= activeNav === 'staff' ? 'active' : '' %>">
             <span>Staff &amp; Access</span>
+          </a>
+          <a href="/admin?tab=audit" class="<%= activeNav === 'audit' ? 'active' : '' %>">
+            <span>Audit Log</span>
+          </a>
+          <a href="/admin/reports/summary" class="<%= activeNav === 'report' ? 'active' : '' %>">
+            <span>Hospital Report</span>
           </a>
         <% } %>
       </nav>

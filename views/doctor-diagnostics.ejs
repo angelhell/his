@@ -1,0 +1,279 @@
+<%- include('partials/header') %>
+
+<div class="page-header">
+  <div>
+    <h1>Diagnostics</h1>
+    <p class="page-subtitle">
+      <% if (doctorKind === 'SURGEON') { %>
+        Review laboratory, imaging, pathology, and molecular test results linked to your referred surgical patients.
+      <% } else { %>
+        Order diagnostic tests, track pending reviews, flag abnormal findings, and manage structured results across your folders.
+      <% } %>
+    </p>
+  </div>
+</div>
+
+<%
+  var flaggedCount = diagnosticTests.filter(function(t) { return t.status === 'FLAGGED'; }).length;
+  var pendingCount = diagnosticTests.filter(function(t) { return t.status === 'ORDERED' || t.status === 'PENDING_REVIEW'; }).length;
+  var completedCount = diagnosticTests.filter(function(t) { return t.status === 'COMPLETED'; }).length;
+%>
+
+<section class="kpi-strip" aria-label="Diagnostics summary">
+  <div class="kpi-cell">
+    <p class="kpi-label">Total Orders</p>
+    <p class="kpi-value"><%= diagnosticTests.length %></p>
+    <p class="kpi-note"><%= doctorKind === 'SURGEON' ? 'Linked surgical patients' : 'Across assigned folders' %></p>
+  </div>
+  <div class="kpi-cell">
+    <p class="kpi-label">Flagged Results</p>
+    <p class="kpi-value" style="<%= flaggedCount > 0 ? 'color: var(--err-text);' : '' %>"><%= flaggedCount %></p>
+    <p class="kpi-note">Require clinical review</p>
+  </div>
+  <div class="kpi-cell">
+    <p class="kpi-label">Ordered / Pending</p>
+    <p class="kpi-value"><%= pendingCount %></p>
+    <p class="kpi-note">Awaiting final report</p>
+  </div>
+  <div class="kpi-cell">
+    <p class="kpi-label">Completed</p>
+    <p class="kpi-value"><%= completedCount %></p>
+    <p class="kpi-note">Final results recorded</p>
+  </div>
+</section>
+
+<% var canOrder = doctorKind !== 'SURGEON' && patientFolders.length > 0; %>
+<section class="panel">
+  <div class="panel-header">
+    <h2>Orders &amp; Results</h2>
+    <div class="panel-actions no-print">
+      <span class="panel-meta tabular" id="diag-count"><%= diagnosticTests.length %> shown</span>
+      <a href="/doctor/reports/diagnostics.csv" class="btn secondary btn-compact">Export CSV</a>
+      <button type="button" class="secondary btn-compact" onclick="window.print()">Print</button>
+    </div>
+  </div>
+
+  <% if (diagnosticTests.length === 0) { %>
+    <div class="empty-state">
+      <strong>No diagnostic tests found</strong>
+      <% if (doctorKind === 'SURGEON') { %>
+        Diagnostic results for your referred surgical patients will appear here.
+      <% } else { %>
+        Order a lab, imaging, pathology, or molecular test using the form below.
+      <% } %>
+    </div>
+  <% } else { %>
+    <div class="toolbar">
+      <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center; max-width: 100%; flex: 1 1 360px;">
+        <input
+          type="search"
+          id="diag-search"
+          class="search-input"
+          placeholder="Search catalogue #, test, patient..."
+          oninput="filterDiagnostics()"
+          aria-label="Search diagnostics"
+        />
+        <select id="diag-cat" onchange="filterDiagnostics()" aria-label="Filter by category" style="width: auto; flex: 0 0 auto;">
+          <option value="ALL">All Categories</option>
+          <% diagnosticCategories.forEach(function(c) { %>
+            <option value="<%= c %>"><%= formatEnumLabel(c) %></option>
+          <% }); %>
+        </select>
+      </div>
+      <div class="segmented" role="group" aria-label="Filter diagnostic status">
+        <button type="button" class="active" data-status="ALL" onclick="setDiagStatus(this)">All</button>
+        <button type="button" data-status="FLAGGED" onclick="setDiagStatus(this)">Flagged</button>
+        <button type="button" data-status="PENDING_REVIEW" onclick="setDiagStatus(this)">Pending</button>
+        <button type="button" data-status="ORDERED" onclick="setDiagStatus(this)">Ordered</button>
+        <button type="button" data-status="COMPLETED" onclick="setDiagStatus(this)">Completed</button>
+      </div>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Catalogue #</th>
+            <th>Test &amp; Patient</th>
+            <th>Category</th>
+            <th>Dates</th>
+            <th>Status</th>
+            <th class="num">Actions</th>
+          </tr>
+        </thead>
+        <tbody id="diag-tbody">
+          <% diagnosticTests.forEach(function(t) { %>
+            <tr
+              data-diag-row="<%= t.id %>"
+              data-status="<%= t.status %>"
+              data-category="<%= t.category %>"
+              data-search="<%= (t.catalogueNumber + ' ' + t.testName + ' ' + t.patientName + ' ' + t.patientIdCode + ' ' + t.resultSummary).toLowerCase() %>"
+            >
+              <td class="mono" style="white-space: nowrap;"><%= t.catalogueNumber %></td>
+              <td>
+                <div class="row-title"><%= t.testName %></div>
+                <div class="row-sub"><%= t.patientName %> · <span class="mono"><%= t.patientIdCode %></span></div>
+                <% if (t.resultSummary) { %>
+                  <div class="row-sub" style="color: var(--text-secondary); max-width: 440px;"><%= t.resultSummary %></div>
+                <% } %>
+              </td>
+              <td style="white-space: nowrap;"><%= formatEnumLabel(t.category) %></td>
+              <td style="white-space: nowrap;">
+                <div class="mono"><%= t.orderedAt %></div>
+                <div class="row-sub mono"><%= t.resultDate ? 'Result ' + t.resultDate : 'Pending' %></div>
+              </td>
+              <td style="white-space: nowrap;">
+                <span class="status-<%= t.status.toLowerCase() %>"><%= formatEnumLabel(t.status) %></span>
+              </td>
+              <td class="num" style="white-space: nowrap;">
+                <div class="inline-actions" style="justify-content: flex-end;">
+                  <% if (doctorKind !== 'SURGEON') { %>
+                    <button type="button" class="secondary btn-compact" onclick="toggleDiagEdit('<%= t.id %>')">Update</button>
+                    <a href="/doctor/folders/<%= t.folderId %>#diagnostics" class="btn secondary btn-compact">Folder</a>
+                  <% } else { %>
+                    <span class="panel-meta">Read-only</span>
+                  <% } %>
+                </div>
+              </td>
+            </tr>
+            <% if (doctorKind !== 'SURGEON') { %>
+              <tr id="edit-diag-row-<%= t.id %>" class="hidden" style="background: var(--bg-subtle);">
+                <td colspan="6">
+                  <form method="POST" action="/doctor/diagnostics/<%= t.id %>/update" style="padding: 6px 0;">
+                    <input type="hidden" name="returnTo" value="/doctor/diagnostics" />
+                    <div class="form-row-3" style="align-items: end;">
+                      <div>
+                        <label for="diag-status-<%= t.id %>">Status</label>
+                        <select id="diag-status-<%= t.id %>" name="status">
+                          <% diagnosticStatuses.forEach(function(s) { %>
+                            <option value="<%= s %>" <%= t.status === s ? 'selected' : '' %>><%= formatEnumLabel(s) %></option>
+                          <% }); %>
+                        </select>
+                      </div>
+                      <div>
+                        <label for="diag-rdate-<%= t.id %>">Result Date</label>
+                        <input id="diag-rdate-<%= t.id %>" name="resultDate" type="date" value="<%= t.resultDate %>" />
+                      </div>
+                      <div style="padding-bottom: 8px;">
+                        <label style="display: inline-flex; align-items: center; gap: 8px; margin: 0; font-weight: 500; cursor: pointer;">
+                          <input type="checkbox" name="abnormalFlag" <%= t.abnormalFlag ? 'checked' : '' %> style="width: auto;" />
+                          Flag as abnormal finding
+                        </label>
+                      </div>
+                    </div>
+                    <label for="diag-sum-<%= t.id %>">Result Summary</label>
+                    <textarea id="diag-sum-<%= t.id %>" name="resultSummary" style="min-height: 58px;"><%= t.resultSummary %></textarea>
+                    <div class="inline-actions" style="margin-top: 10px;">
+                      <button type="submit" class="btn-compact">Save Result</button>
+                      <button type="button" class="secondary btn-compact" onclick="toggleDiagEdit('<%= t.id %>')">Cancel</button>
+                    </div>
+                  </form>
+                </td>
+              </tr>
+            <% } %>
+          <% }); %>
+        </tbody>
+      </table>
+    </div>
+  <% } %>
+</section>
+
+<% if (canOrder) { %>
+  <section class="panel" id="order-form">
+    <div class="panel-header">
+      <h2>Order Diagnostic Test</h2>
+      <span class="panel-meta">Syncs catalogue # automatically with the patient folder</span>
+    </div>
+    <form method="POST" action="/doctor/diagnostics">
+      <div class="form-row-3">
+        <div>
+          <label for="ord-folder">Patient Folder</label>
+          <select id="ord-folder" name="folderId" required>
+            <option value="">Select patient folder</option>
+            <% patientFolders.forEach(function(f) { %>
+              <option value="<%= f.id %>"><%= f.patientName %> · <%= f.patientIdCode %></option>
+            <% }); %>
+          </select>
+        </div>
+        <div>
+          <label for="ord-code">Catalogue #</label>
+          <input id="ord-code" name="catalogueNumber" type="text" placeholder="LAB-CBC-205" required />
+        </div>
+        <div>
+          <label for="ord-cat">Category</label>
+          <select id="ord-cat" name="category" required>
+            <% diagnosticCategories.forEach(function(c) { %>
+              <option value="<%= c %>"><%= formatEnumLabel(c) %></option>
+            <% }); %>
+          </select>
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div>
+          <label for="ord-name">Test Name</label>
+          <input id="ord-name" name="testName" type="text" placeholder="e.g. Complete Blood Count" required />
+        </div>
+        <div>
+          <label for="ord-status">Initial Status</label>
+          <select id="ord-status" name="status">
+            <% diagnosticStatuses.forEach(function(s) { %>
+              <option value="<%= s %>" <%= s === 'ORDERED' ? 'selected' : '' %>><%= formatEnumLabel(s) %></option>
+            <% }); %>
+          </select>
+        </div>
+      </div>
+
+      <label for="ord-summary">Result Notes (optional)</label>
+      <textarea id="ord-summary" name="resultSummary" style="min-height: 64px;" placeholder="Enter findings if already received..."></textarea>
+
+      <div style="margin-top: 14px;">
+        <button type="submit">Create Order</button>
+      </div>
+    </form>
+  </section>
+<% } %>
+
+<script>
+  var activeDiagStatus = 'ALL';
+
+  function setDiagStatus(btn) {
+    activeDiagStatus = btn.dataset.status || 'ALL';
+    var buttons = btn.parentElement.querySelectorAll('button');
+    for (var i = 0; i < buttons.length; i++) {
+      buttons[i].classList.toggle('active', buttons[i] === btn);
+    }
+    filterDiagnostics();
+  }
+
+  function filterDiagnostics() {
+    var qEl = document.getElementById('diag-search');
+    var catEl = document.getElementById('diag-cat');
+    var query = qEl ? (qEl.value || '').trim().toLowerCase() : '';
+    var cat = catEl ? catEl.value : 'ALL';
+    var rows = document.querySelectorAll('#diag-tbody tr[data-diag-row]');
+    var shown = 0;
+    for (var i = 0; i < rows.length; i++) {
+      var id = rows[i].dataset.diagRow;
+      var matchesQ = !query || rows[i].dataset.search.indexOf(query) !== -1;
+      var matchesC = cat === 'ALL' || rows[i].dataset.category === cat;
+      var matchesS = activeDiagStatus === 'ALL' || rows[i].dataset.status === activeDiagStatus;
+      var visible = matchesQ && matchesC && matchesS;
+      rows[i].classList.toggle('hidden', !visible);
+      if (!visible) {
+        var editRow = document.getElementById('edit-diag-row-' + id);
+        if (editRow) editRow.classList.add('hidden');
+      }
+      if (visible) shown++;
+    }
+    var countEl = document.getElementById('diag-count');
+    if (countEl) countEl.textContent = shown + ' shown';
+  }
+
+  function toggleDiagEdit(id) {
+    var row = document.getElementById('edit-diag-row-' + id);
+    if (row) row.classList.toggle('hidden');
+  }
+</script>
+
+<%- include('partials/footer') %>

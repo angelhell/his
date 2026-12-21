@@ -1,0 +1,194 @@
+<%- include('partials/header') %>
+
+<div class="page-header">
+  <div>
+    <h1>
+      <%= admission.status === 'DISCHARGED' ? 'Discharge Summary' : 'Inpatient Admission' %>
+      · <span class="mono"><%= admission.admissionNumber %></span>
+    </h1>
+    <div class="meta-line">
+      <span><%= admission.patientName %></span>
+      <span class="meta-sep">·</span>
+      <span class="mono"><%= admission.patientIdCode %></span>
+      <span class="meta-sep">·</span>
+      <span class="mono"><%= admission.bedCode %></span>
+      <span class="meta-sep">·</span>
+      <span class="status-<%= admission.status.toLowerCase() %>"><%= formatEnumLabel(admission.status) %></span>
+    </div>
+  </div>
+  <div class="panel-actions no-print">
+    <a href="/inpatient" class="btn secondary btn-compact">Back to Wards</a>
+  </div>
+</div>
+
+<section class="panel">
+  <div class="panel-header">
+    <h2><%= admission.status === 'DISCHARGED' ? 'Hospital Discharge Summary' : 'Admission Record' %></h2>
+    <span class="panel-meta mono"><%= formatEnumLabel(admission.ward) %> · Room <%= admission.roomNumber %></span>
+  </div>
+
+  <dl class="detail-grid" style="border-top: none; margin-top: 0; padding-top: 0;">
+    <div class="detail-item">
+      <dt>Patient</dt>
+      <dd><%= admission.patientName %> <span class="mono" style="font-weight: 400; color: var(--text-muted);">(<%= admission.patientIdCode %>)</span></dd>
+    </div>
+    <div class="detail-item">
+      <dt>Date of Birth</dt>
+      <dd class="mono"><%= admission.patientBirthDate %></dd>
+    </div>
+    <div class="detail-item">
+      <dt>Attending Physician</dt>
+      <dd><%= admission.attendingDoctorName %></dd>
+    </div>
+    <div class="detail-item">
+      <dt>Coverage</dt>
+      <dd><%= admission.insuranceSummary %></dd>
+    </div>
+    <div class="detail-item">
+      <dt>Bed Assignment</dt>
+      <dd class="mono"><%= admission.bedCode %> · <%= formatEnumLabel(admission.ward) %></dd>
+    </div>
+    <div class="detail-item">
+      <dt>Admitted Date</dt>
+      <dd class="mono"><%= admission.admittedAt %></dd>
+    </div>
+    <div class="detail-item">
+      <dt><%= admission.status === 'DISCHARGED' ? 'Discharged Date' : 'Expected Discharge' %></dt>
+      <dd class="mono"><%= admission.dischargedAt || admission.expectedDischargeDate || 'TBD' %></dd>
+    </div>
+    <div class="detail-item">
+      <dt>Status</dt>
+      <dd><span class="status-<%= admission.status.toLowerCase() %>"><%= formatEnumLabel(admission.status) %></span></dd>
+    </div>
+  </dl>
+
+  <div class="discharge-doc-section" style="margin-top: 12px;">
+    <h3>Admitting Diagnosis</h3>
+    <p><%= admission.admittingDiagnosis %></p>
+  </div>
+
+  <% if (admission.wardNotes) { %>
+    <div class="discharge-doc-section">
+      <h3>Inpatient Course / Ward Notes</h3>
+      <p><%= admission.wardNotes %></p>
+    </div>
+  <% } %>
+
+  <% if (admission.status === 'DISCHARGED') { %>
+    <div class="discharge-doc-section">
+      <h3>Clinical Discharge Summary</h3>
+      <p><%= admission.dischargeSummary %></p>
+    </div>
+    <% if (admission.dischargeMedications) { %>
+      <div class="discharge-doc-section">
+        <h3>Medications on Discharge</h3>
+        <p><%= admission.dischargeMedications %></p>
+      </div>
+    <% } %>
+    <% if (admission.dischargeInstructions) { %>
+      <div class="discharge-doc-section">
+        <h3>Patient Discharge Instructions</h3>
+        <p><%= admission.dischargeInstructions %></p>
+      </div>
+    <% } %>
+    <% if (admission.followUpPlan) { %>
+      <div class="discharge-doc-section">
+        <h3>Follow-Up Plan</h3>
+        <p><%= admission.followUpPlan %></p>
+      </div>
+    <% } %>
+    <div class="discharge-doc-section" style="display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; margin-top: 10px;">
+      <div>
+        <div class="row-sub">Authorized by</div>
+        <div style="font-weight: 600; margin-top: 4px;"><%= admission.attendingDoctorName %></div>
+      </div>
+      <div style="text-align: right;">
+        <div class="row-sub">HospitalApp Inpatient Record</div>
+        <div class="mono" style="font-size: 12.5px; margin-top: 4px;"><%= admission.admissionNumber %> · Discharged <%= admission.dischargedAt %></div>
+      </div>
+    </div>
+  <% } %>
+</section>
+
+<% if (admission.status === 'ADMITTED') { %>
+  <div class="grid-2 no-print">
+    <section class="panel">
+      <div class="panel-header">
+        <h2>Update Ward Notes</h2>
+      </div>
+      <form method="POST" action="/inpatient/admissions/<%= admission.id %>/notes">
+        <label for="ward-est-date">Expected Discharge Date</label>
+        <input id="ward-est-date" name="expectedDischargeDate" type="date" value="<%= admission.expectedDischargeDate %>" />
+
+        <label for="ward-notes">Progress / Ward Notes</label>
+        <textarea id="ward-notes" name="wardNotes" style="min-height: 110px;"><%= admission.wardNotes %></textarea>
+
+        <button type="submit" class="secondary">Save Ward Notes</button>
+      </form>
+    </section>
+
+    <section class="panel">
+      <div class="panel-header">
+        <h2>Transfer Bed</h2>
+        <span class="panel-meta">Marks <%= admission.bedCode %> for cleaning</span>
+      </div>
+      <% if (availableBeds.length === 0) { %>
+        <div class="empty-state"><strong>No available beds</strong>Mark a cleaned bed as Available before transferring.</div>
+      <% } else { %>
+        <form method="POST" action="/inpatient/admissions/<%= admission.id %>/transfer">
+          <label for="transfer-bed">Destination Bed</label>
+          <select id="transfer-bed" name="newBedId" required>
+            <option value="">Select available bed</option>
+            <% availableBeds.forEach(function(b) { %>
+              <option value="<%= b.id %>"><%= b.bedCode %> · <%= formatEnumLabel(b.ward) %> (Room <%= b.roomNumber %>)</option>
+            <% }); %>
+          </select>
+
+          <label for="transfer-reason">Transfer Reason (optional)</label>
+          <input id="transfer-reason" name="reason" type="text" placeholder="e.g. Step-down from ICU, post-op bay move" />
+
+          <button type="submit" class="secondary">Transfer Patient</button>
+        </form>
+      <% } %>
+    </section>
+  </div>
+
+  <% if (canDischarge) { %>
+    <section class="panel no-print" id="discharge-form">
+      <div class="panel-header">
+        <h2>Discharge Patient &amp; Create Summary</h2>
+        <span class="panel-meta">Releases <%= admission.bedCode %> to Cleaning</span>
+      </div>
+      <form method="POST" action="/inpatient/admissions/<%= admission.id %>/discharge">
+        <div class="form-row">
+          <div>
+            <label for="dc-date">Discharge Date</label>
+            <input id="dc-date" name="dischargedAt" type="date" value="<%= today %>" required />
+          </div>
+          <div>
+            <label for="dc-followup">Follow-Up Plan</label>
+            <input id="dc-followup" name="followUpPlan" type="text" placeholder="e.g. Follow up with Dr. Vance in 7 days for lab review" />
+          </div>
+        </div>
+
+        <label for="dc-summary">Clinical Discharge Summary *</label>
+        <textarea id="dc-summary" name="dischargeSummary" style="min-height: 92px;" placeholder="Summarize hospital course, procedures, response to treatment, and condition at discharge..." required></textarea>
+
+        <div class="form-row">
+          <div>
+            <label for="dc-meds">Medications on Discharge</label>
+            <textarea id="dc-meds" name="dischargeMedications" style="min-height: 76px;" placeholder="List continuing prescriptions, dose adjustments, or PRN medications..."></textarea>
+          </div>
+          <div>
+            <label for="dc-inst">Patient Instructions</label>
+            <textarea id="dc-inst" name="dischargeInstructions" style="min-height: 76px;" placeholder="Wound care, activity restrictions, warning signs to call clinic..."></textarea>
+          </div>
+        </div>
+
+        <button type="submit">Complete Discharge &amp; Generate Summary</button>
+      </form>
+    </section>
+  <% } %>
+<% } %>
+
+<%- include('partials/footer') %>

@@ -3,7 +3,7 @@
 <div class="page-header">
   <div>
     <h1>Patient Folders</h1>
-    <p class="page-subtitle">Open any assigned folder to update anamnesis notes, log outside tests, manage visit timelines, or issue prescriptions.</p>
+    <p class="page-subtitle">Open any assigned folder to update clinical notes, manage visit timelines, prescribe medicines, or refer patients for surgery.</p>
   </div>
 </div>
 
@@ -24,9 +24,9 @@
     <p class="kpi-note"><a href="/doctor/prescriptions">View all prescriptions</a></p>
   </div>
   <div class="kpi-cell">
-    <p class="kpi-label">Outside Tests</p>
-    <p class="kpi-value"><%= totalTests %></p>
-    <p class="kpi-note"><a href="/doctor/medicines"><%= medicineCount %> catalogue medicines</a></p>
+    <p class="kpi-label">Open Surgical Cases</p>
+    <p class="kpi-value"><%= openSurgicalCaseCount %></p>
+    <p class="kpi-note"><a href="/doctor/cases">Open case board</a></p>
   </div>
 </section>
 
@@ -91,8 +91,13 @@
                   <span style="color: var(--text-muted);">No notes recorded</span>
                 <% } %>
               </td>
-              <td class="mono" style="color: var(--text-secondary);">
-                <%= f.outsideTestsByCatalogueNumber.length ? f.outsideTestsByCatalogueNumber.join(', ') : '—' %>
+              <td style="color: var(--text-secondary);">
+                <div class="mono"><%= f.outsideTestsByCatalogueNumber.length ? f.outsideTestsByCatalogueNumber.join(', ') : '—' %></div>
+                <% if (f.flaggedTestCount > 0) { %>
+                  <div class="row-sub" style="color: var(--err-text); font-weight: 600;"><%= f.flaggedTestCount %> flagged</div>
+                <% } else if (f.pendingTestCount > 0) { %>
+                  <div class="row-sub"><%= f.pendingTestCount %> pending</div>
+                <% } %>
               </td>
               <td class="num"><%= f.activePrescriptionCount %></td>
               <td class="num">

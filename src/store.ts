@@ -1,5 +1,12 @@
 import {
+  AdmissionStatus,
   Appointment,
+  AuditLogEntry,
+  BedStatus,
+  BillingClaim,
+  DiagnosticTest,
+  HospitalBed,
+  InpatientAdmission,
   isOncologist,
   isSurgeon,
   Medicine,
@@ -8,6 +15,7 @@ import {
   PatientFolder,
   Prescription,
   Surgeon,
+  SurgicalCase,
   User,
 } from './entities.js';
 
@@ -18,6 +26,12 @@ class InMemoryStore {
   private nextPatientFolderId = 1;
   private nextPrescriptionId = 1;
   private nextAppointmentId = 1;
+  private nextSurgicalCaseId = 1;
+  private nextDiagnosticTestId = 1;
+  private nextBillingClaimId = 1;
+  private nextBedId = 1;
+  private nextAdmissionId = 1;
+  private nextAuditLogId = 1;
 
   public users = new Map<number, User>();
   public usersByUsername = new Map<string, number>();
@@ -26,6 +40,12 @@ class InMemoryStore {
   public patientFolders = new Map<number, PatientFolder>();
   public prescriptions = new Map<number, Prescription>();
   public appointments = new Map<number, Appointment>();
+  public surgicalCases = new Map<number, SurgicalCase>();
+  public diagnosticTests = new Map<number, DiagnosticTest>();
+  public billingClaims = new Map<number, BillingClaim>();
+  public beds = new Map<number, HospitalBed>();
+  public admissions = new Map<number, InpatientAdmission>();
+  public auditLogs: AuditLogEntry[] = [];
 
   public allocateUserId(): number {
     return this.nextUserId++;
@@ -45,6 +65,30 @@ class InMemoryStore {
 
   public allocateAppointmentId(): number {
     return this.nextAppointmentId++;
+  }
+
+  public allocateSurgicalCaseId(): number {
+    return this.nextSurgicalCaseId++;
+  }
+
+  public allocateDiagnosticTestId(): number {
+    return this.nextDiagnosticTestId++;
+  }
+
+  public allocateBillingClaimId(): number {
+    return this.nextBillingClaimId++;
+  }
+
+  public allocateBedId(): number {
+    return this.nextBedId++;
+  }
+
+  public allocateAdmissionId(): number {
+    return this.nextAdmissionId++;
+  }
+
+  public allocateAuditLogId(): number {
+    return this.nextAuditLogId++;
   }
 }
 
@@ -82,6 +126,19 @@ export const userDao = {
     const user = store.users.get(id);
     if (!user || !isOncologist(user)) return null;
     return user;
+  },
+
+  findSurgeonById(id: number): Surgeon | null {
+    const user = store.users.get(id);
+    if (!user || !isSurgeon(user)) return null;
+    return user;
+  },
+
+  delete(id: number): boolean {
+    const user = store.users.get(id);
+    if (!user) return false;
+    store.usersByUsername.delete(user.username.toLowerCase());
+    return store.users.delete(id);
   },
 
   listOncologists(): Oncologist[] {
@@ -224,6 +281,242 @@ export const appointmentDao = {
   },
 };
 
+export const surgicalCaseDao = {
+  save(surgicalCase: Omit<SurgicalCase, 'id'> & { id?: number }): SurgicalCase {
+    const saved: SurgicalCase = {
+      ...surgicalCase,
+      id: surgicalCase.id && surgicalCase.id > 0 ? surgicalCase.id : store.allocateSurgicalCaseId(),
+    };
+    store.surgicalCases.set(saved.id, saved);
+    return saved;
+  },
+
+  findById(id: number): SurgicalCase | null {
+    return store.surgicalCases.get(id) ?? null;
+  },
+
+  delete(id: number): boolean {
+    return store.surgicalCases.delete(id);
+  },
+
+  deleteByFolder(folderId: number): number {
+    let count = 0;
+    for (const [id, sc] of store.surgicalCases.entries()) {
+      if (sc.patientFolderId === folderId) {
+        store.surgicalCases.delete(id);
+        count++;
+      }
+    }
+    return count;
+  },
+
+  listAll(): SurgicalCase[] {
+    return Array.from(store.surgicalCases.values());
+  },
+
+  findByFolderId(folderId: number): SurgicalCase[] {
+    return Array.from(store.surgicalCases.values()).filter(
+      (sc) => sc.patientFolderId === folderId
+    );
+  },
+
+  findBySurgeonId(surgeonId: number): SurgicalCase[] {
+    return Array.from(store.surgicalCases.values()).filter(
+      (sc) => sc.surgeonId === surgeonId
+    );
+  },
+};
+
+export const diagnosticTestDao = {
+  save(test: Omit<DiagnosticTest, 'id'> & { id?: number }): DiagnosticTest {
+    const saved: DiagnosticTest = {
+      ...test,
+      id: test.id && test.id > 0 ? test.id : store.allocateDiagnosticTestId(),
+    };
+    store.diagnosticTests.set(saved.id, saved);
+    return saved;
+  },
+
+  findById(id: number): DiagnosticTest | null {
+    return store.diagnosticTests.get(id) ?? null;
+  },
+
+  delete(id: number): boolean {
+    return store.diagnosticTests.delete(id);
+  },
+
+  deleteByFolder(folderId: number): number {
+    let count = 0;
+    for (const [id, t] of store.diagnosticTests.entries()) {
+      if (t.patientFolderId === folderId) {
+        store.diagnosticTests.delete(id);
+        count++;
+      }
+    }
+    return count;
+  },
+
+  listAll(): DiagnosticTest[] {
+    return Array.from(store.diagnosticTests.values());
+  },
+
+  findByFolderId(folderId: number): DiagnosticTest[] {
+    return Array.from(store.diagnosticTests.values()).filter(
+      (t) => t.patientFolderId === folderId
+    );
+  },
+};
+
+export const billingClaimDao = {
+  save(claim: Omit<BillingClaim, 'id'> & { id?: number }): BillingClaim {
+    const saved: BillingClaim = {
+      ...claim,
+      id: claim.id && claim.id > 0 ? claim.id : store.allocateBillingClaimId(),
+    };
+    store.billingClaims.set(saved.id, saved);
+    return saved;
+  },
+
+  findById(id: number): BillingClaim | null {
+    return store.billingClaims.get(id) ?? null;
+  },
+
+  delete(id: number): boolean {
+    return store.billingClaims.delete(id);
+  },
+
+  deleteByFolder(folderId: number): number {
+    let count = 0;
+    for (const [id, c] of store.billingClaims.entries()) {
+      if (c.patientFolderId === folderId) {
+        store.billingClaims.delete(id);
+        count++;
+      }
+    }
+    return count;
+  },
+
+  listAll(): BillingClaim[] {
+    return Array.from(store.billingClaims.values());
+  },
+
+  findByFolderId(folderId: number): BillingClaim[] {
+    return Array.from(store.billingClaims.values()).filter(
+      (c) => c.patientFolderId === folderId
+    );
+  },
+};
+
+export const bedDao = {
+  save(bed: Omit<HospitalBed, 'id'> & { id?: number }): HospitalBed {
+    const saved: HospitalBed = {
+      ...bed,
+      id: bed.id && bed.id > 0 ? bed.id : store.allocateBedId(),
+    };
+    store.beds.set(saved.id, saved);
+    return saved;
+  },
+
+  findById(id: number): HospitalBed | null {
+    return store.beds.get(id) ?? null;
+  },
+
+  findByCode(code: string): HospitalBed | null {
+    const normalized = code.trim().toLowerCase();
+    for (const bed of store.beds.values()) {
+      if (bed.bedCode.toLowerCase() === normalized) return bed;
+    }
+    return null;
+  },
+
+  delete(id: number): boolean {
+    return store.beds.delete(id);
+  },
+
+  listAll(): HospitalBed[] {
+    return Array.from(store.beds.values()).sort((a, b) => a.bedCode.localeCompare(b.bedCode));
+  },
+};
+
+export const admissionDao = {
+  save(adm: Omit<InpatientAdmission, 'id'> & { id?: number }): InpatientAdmission {
+    const saved: InpatientAdmission = {
+      ...adm,
+      id: adm.id && adm.id > 0 ? adm.id : store.allocateAdmissionId(),
+    };
+    store.admissions.set(saved.id, saved);
+    return saved;
+  },
+
+  findById(id: number): InpatientAdmission | null {
+    return store.admissions.get(id) ?? null;
+  },
+
+  delete(id: number): boolean {
+    return store.admissions.delete(id);
+  },
+
+  deleteByFolder(folderId: number): number {
+    let count = 0;
+    for (const [id, adm] of store.admissions.entries()) {
+      if (adm.patientFolderId === folderId) {
+        if (adm.status === AdmissionStatus.ADMITTED) {
+          const bed = store.beds.get(adm.bedId);
+          if (bed && bed.currentAdmissionId === adm.id) {
+            store.beds.set(bed.id, {
+              ...bed,
+              status: BedStatus.CLEANING,
+              currentAdmissionId: null,
+            });
+          }
+        }
+        store.admissions.delete(id);
+        count++;
+      }
+    }
+    return count;
+  },
+
+  listAll(): InpatientAdmission[] {
+    return Array.from(store.admissions.values());
+  },
+
+  findByFolderId(folderId: number): InpatientAdmission[] {
+    return Array.from(store.admissions.values()).filter(
+      (a) => a.patientFolderId === folderId
+    );
+  },
+
+  findActiveByFolderId(folderId: number): InpatientAdmission | null {
+    for (const adm of store.admissions.values()) {
+      if (adm.patientFolderId === folderId && adm.status === AdmissionStatus.ADMITTED) {
+        return adm;
+      }
+    }
+    return null;
+  },
+};
+
+const MAX_AUDIT_ENTRIES = 500;
+
+export const auditLogDao = {
+  record(entry: Omit<AuditLogEntry, 'id'>): AuditLogEntry {
+    const saved: AuditLogEntry = {
+      ...entry,
+      id: store.allocateAuditLogId(),
+    };
+    store.auditLogs.push(saved);
+    if (store.auditLogs.length > MAX_AUDIT_ENTRIES) {
+      store.auditLogs.splice(0, store.auditLogs.length - MAX_AUDIT_ENTRIES);
+    }
+    return saved;
+  },
+
+  listAll(): AuditLogEntry[] {
+    return [...store.auditLogs].sort((a, b) => b.timestamp.localeCompare(a.timestamp) || b.id - a.id);
+  },
+};
+
 export const patientFolderDao = {
   save(folder: Omit<PatientFolder, 'id'> & { id?: number }): PatientFolder {
     const saved: PatientFolder = {
@@ -248,6 +541,10 @@ export const patientFolderDao = {
     }
     prescriptionDao.deleteByFolder(id);
     appointmentDao.deleteByFolder(id);
+    surgicalCaseDao.deleteByFolder(id);
+    diagnosticTestDao.deleteByFolder(id);
+    billingClaimDao.deleteByFolder(id);
+    admissionDao.deleteByFolder(id);
     return store.patientFolders.delete(id);
   },
 

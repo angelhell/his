@@ -181,11 +181,11 @@
         <thead>
           <tr>
             <th>Medicine</th>
-            <th>Dosage</th>
-            <th>Frequency</th>
-            <th>Duration</th>
+            <th>Dosage &amp; Schedule</th>
+            <th>Refills</th>
             <th>Prescribed By</th>
             <th>Status</th>
+            <th class="num no-print">Refill Action</th>
           </tr>
         </thead>
         <tbody>
@@ -195,13 +195,122 @@
                 <div class="row-title"><%= rx.medicineName %></div>
                 <div class="row-sub"><%= rx.pharmCompany %></div>
               </td>
-              <td class="mono"><%= rx.dosage %></td>
-              <td><%= rx.frequency %></td>
-              <td><%= rx.duration %></td>
-              <td><%= rx.prescribedByName %></td>
               <td>
+                <div class="mono"><%= rx.dosage %></div>
+                <div class="row-sub"><%= rx.frequency %> · <%= rx.duration %></div>
+              </td>
+              <td style="white-space: nowrap;">
+                <div class="mono" style="font-weight: 600;"><%= rx.refillsRemaining %> / <%= rx.refillsTotal %> left</div>
+                <div class="row-sub status-<%= rx.refillStatus.toLowerCase() %>"><%= rx.refillStatus === 'NONE' ? 'No request' : formatEnumLabel(rx.refillStatus) %></div>
+              </td>
+              <td><%= rx.prescribedByName %></td>
+              <td style="white-space: nowrap;">
                 <span class="status-<%= rx.status.toLowerCase() %>"><%= formatEnumLabel(rx.status) %></span>
               </td>
+              <td class="num no-print" style="white-space: nowrap;">
+                <% if (rx.status === 'ACTIVE' && rx.refillStatus !== 'REQUESTED' && rx.refillsRemaining > 0) { %>
+                  <form method="POST" action="/prescriptions/<%= rx.id %>/request-refill" class="compact-form" style="justify-content: flex-end;">
+                    <input type="hidden" name="returnTo" value="/receptionist/patients/<%= encodeURIComponent(summary.patient.idCode) %>" />
+                    <input type="text" name="note" placeholder="Optional note" style="width: 120px; padding: 4px 7px; font-size: 12px;" />
+                    <button type="submit" class="secondary btn-compact">Request Refill</button>
+                  </form>
+                <% } else if (rx.refillStatus === 'REQUESTED') { %>
+                  <span class="status-requested" style="font-size: 12px;">Pending doctor review</span>
+                <% } else { %>
+                  <span class="row-sub">—</span>
+                <% } %>
+              </td>
+            </tr>
+          <% }); %>
+        </tbody>
+      </table>
+    </div>
+  <% } %>
+</section>
+
+<section class="panel">
+  <div class="panel-header">
+    <h2>Billing &amp; Insurance Claims</h2>
+    <div class="panel-actions no-print">
+      <span class="panel-meta tabular"><%= summary.billingClaims.length %> claim(s)</span>
+      <a href="/receptionist/billing#new-claim" class="btn secondary btn-compact">Manage Billing</a>
+    </div>
+  </div>
+  <% if (summary.billingClaims.length === 0) { %>
+    <div class="empty-state"><strong>No claims on file</strong>Charges and insurance claims created for this patient appear here.</div>
+  <% } else { %>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Claim #</th>
+            <th>Date</th>
+            <th>Service</th>
+            <th class="num">Total</th>
+            <th class="num">Covered / Due</th>
+            <th>Status</th>
+            <th class="num no-print"></th>
+          </tr>
+        </thead>
+        <tbody>
+          <% summary.billingClaims.forEach(function(c) { %>
+            <tr>
+              <td class="mono" style="white-space: nowrap;"><%= c.claimNumber %></td>
+              <td class="mono" style="white-space: nowrap;"><%= c.serviceDate %></td>
+              <td>
+                <div class="row-title"><%= formatEnumLabel(c.category) %></div>
+                <div class="row-sub"><%= c.description %></div>
+              </td>
+              <td class="num mono" style="white-space: nowrap;"><%= c.amountFormatted %></td>
+              <td class="num" style="white-space: nowrap;">
+                <div class="mono"><%= c.coveredFormatted %></div>
+                <div class="row-sub mono">Due <%= c.patientDueFormatted %></div>
+              </td>
+              <td style="white-space: nowrap;"><span class="status-<%= c.status.toLowerCase() %>"><%= formatEnumLabel(c.status) %></span></td>
+              <td class="num no-print"><a href="/billing/<%= c.id %>/statement" class="btn secondary btn-compact">Statement</a></td>
+            </tr>
+          <% }); %>
+        </tbody>
+      </table>
+    </div>
+  <% } %>
+</section>
+
+<section class="panel">
+  <div class="panel-header">
+    <h2>Inpatient History</h2>
+    <div class="panel-actions no-print">
+      <span class="panel-meta tabular"><%= summary.admissions.length %> stay(s)</span>
+      <a href="/inpatient" class="btn secondary btn-compact">Open Ward Board</a>
+    </div>
+  </div>
+  <% if (summary.admissions.length === 0) { %>
+    <div class="empty-state"><strong>No inpatient stays</strong>Bed assignments and discharge summaries appear here.</div>
+  <% } else { %>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Admission #</th>
+            <th>Bed / Ward</th>
+            <th>Attending</th>
+            <th>Dates</th>
+            <th>Status</th>
+            <th class="num no-print"></th>
+          </tr>
+        </thead>
+        <tbody>
+          <% summary.admissions.forEach(function(adm) { %>
+            <tr>
+              <td class="mono" style="white-space: nowrap;"><%= adm.admissionNumber %></td>
+              <td>
+                <div class="mono row-title"><%= adm.bedCode %></div>
+                <div class="row-sub"><%= formatEnumLabel(adm.ward) %></div>
+              </td>
+              <td><%= adm.attendingDoctorName %></td>
+              <td class="mono" style="white-space: nowrap;">In <%= adm.admittedAt %><%= adm.dischargedAt ? ' · Out ' + adm.dischargedAt : '' %></td>
+              <td style="white-space: nowrap;"><span class="status-<%= adm.status.toLowerCase() %>"><%= formatEnumLabel(adm.status) %></span></td>
+              <td class="num no-print"><a href="/inpatient/admissions/<%= adm.id %>" class="btn secondary btn-compact"><%= adm.status === 'ADMITTED' ? 'Manage' : 'Summary' %></a></td>
             </tr>
           <% }); %>
         </tbody>

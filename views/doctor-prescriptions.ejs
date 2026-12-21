@@ -2,126 +2,238 @@
 
 <div class="page-header">
   <div>
-    <h1>Prescriptions</h1>
-    <p class="page-subtitle">Review and update medications prescribed across all of your assigned patient folders.</p>
+    <h1>Prescriptions &amp; Refills</h1>
+    <p class="page-subtitle">Edit active regimens, approve or deny refill requests, and issue new medications across your assigned folders.</p>
   </div>
 </div>
 
-<div class="grid-main-side">
-  <section class="panel">
-    <div class="panel-header">
-      <h2>Prescription Log</h2>
+<%
+  var pendingRefillCount = prescriptions.filter(function(r) { return r.refillStatus === 'REQUESTED'; }).length;
+  var activeRxCount = prescriptions.filter(function(r) { return r.status === 'ACTIVE'; }).length;
+%>
+
+<section class="kpi-strip" aria-label="Prescription summary">
+  <div class="kpi-cell">
+    <div class="kpi-label">Total Prescriptions</div>
+    <div class="kpi-value tabular"><%= prescriptions.length %></div>
+    <div class="kpi-hint">Across assigned folders</div>
+  </div>
+  <div class="kpi-cell">
+    <div class="kpi-label">Active Regimens</div>
+    <div class="kpi-value tabular" style="color: var(--ok-text);"><%= activeRxCount %></div>
+    <div class="kpi-hint">Eligible for refills</div>
+  </div>
+  <div class="kpi-cell">
+    <div class="kpi-label">Pending Refills</div>
+    <div class="kpi-value tabular" style="color: <%= pendingRefillCount > 0 ? 'var(--warn-text)' : 'var(--text-primary)' %>;"><%= pendingRefillCount %></div>
+    <div class="kpi-hint"><%= pendingRefillCount > 0 ? 'Awaiting clinician review' : 'Queue clear' %></div>
+  </div>
+  <div class="kpi-cell">
+    <div class="kpi-label">Formulary Medicines</div>
+    <div class="kpi-value tabular"><%= medicines.length %></div>
+    <div class="kpi-hint"><a href="/doctor/medicines">Manage catalogue</a></div>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="panel-header">
+    <h2>Prescription Log</h2>
+    <div class="panel-actions no-print">
       <span class="panel-meta tabular" id="rx-count"><%= prescriptions.length %> shown</span>
+      <a href="/doctor/reports/prescriptions.csv" class="btn secondary btn-compact">Export CSV</a>
+      <button type="button" class="secondary btn-compact" onclick="window.print()">Print</button>
     </div>
+  </div>
 
-    <div class="toolbar">
-      <input
-        type="search"
-        id="rx-search"
-        class="search-input"
-        placeholder="Search patient or medicine..."
-        oninput="filterRx()"
-        aria-label="Search prescriptions"
-      />
-      <div class="segmented" role="group" aria-label="Filter by status">
-        <button type="button" class="active" data-status="ALL" onclick="setRxStatusFilter(this)">All</button>
-        <button type="button" data-status="ACTIVE" onclick="setRxStatusFilter(this)">Active</button>
-        <button type="button" data-status="COMPLETED" onclick="setRxStatusFilter(this)">Completed</button>
-        <button type="button" data-status="DISCONTINUED" onclick="setRxStatusFilter(this)">Discontinued</button>
-      </div>
+  <div class="toolbar no-print">
+    <input
+      type="search"
+      id="rx-search"
+      class="search-input"
+      placeholder="Search patient or medicine..."
+      oninput="filterRx()"
+      aria-label="Search prescriptions"
+    />
+    <div class="segmented" role="group" aria-label="Filter by status">
+      <button type="button" class="active" data-status="ALL" onclick="setRxStatusFilter(this)">All</button>
+      <button type="button" data-status="REFILL" onclick="setRxStatusFilter(this)">Refills Requested (<%= pendingRefillCount %>)</button>
+      <button type="button" data-status="ACTIVE" onclick="setRxStatusFilter(this)">Active</button>
+      <button type="button" data-status="COMPLETED" onclick="setRxStatusFilter(this)">Completed</button>
+      <button type="button" data-status="DISCONTINUED" onclick="setRxStatusFilter(this)">Discontinued</button>
     </div>
+  </div>
 
-    <% if (prescriptions.length === 0) { %>
-      <div class="empty-state"><strong>No prescriptions yet</strong>Select a patient folder and medicine to issue your first prescription.</div>
-    <% } else { %>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Patient</th>
-              <th>Medicine &amp; Regimen</th>
-              <th>Date</th>
-              <th>Status</th>
-              <th class="num">Manage</th>
-            </tr>
-          </thead>
-          <tbody id="rx-tbody">
-            <% prescriptions.forEach(function(rx) { %>
-              <tr
-                data-status="<%= rx.status %>"
-                data-search="<%= (rx.patientName + ' ' + rx.patientIdCode + ' ' + rx.medicineName + ' ' + rx.pharmCompany + ' ' + rx.dosage).toLowerCase() %>"
-              >
-                <td>
-                  <div class="row-title"><a href="/doctor/folders/<%= rx.patientFolderId %>#prescriptions"><%= rx.patientName %></a></div>
-                  <div class="row-sub mono"><%= rx.patientIdCode %> · #<%= rx.patientFolderId %></div>
-                </td>
-                <td>
-                  <div class="row-title"><%= rx.medicineName %></div>
-                  <div class="row-sub"><span class="mono"><%= rx.dosage %></span> · <%= rx.frequency %> · <%= rx.duration %></div>
-                </td>
-                <td class="mono"><%= rx.prescribedAt %></td>
-                <td>
-                  <span class="status-<%= rx.status.toLowerCase() %>"><%= formatEnumLabel(rx.status) %></span>
-                </td>
-                <td class="num">
-                  <div class="inline-actions" style="justify-content: flex-end;">
-                    <form method="POST" action="/doctor/prescriptions/<%= rx.id %>/status" class="inline-actions">
+  <% if (prescriptions.length === 0) { %>
+    <div class="empty-state"><strong>No prescriptions yet</strong>Select a patient folder and medicine below to issue your first prescription.</div>
+  <% } else { %>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Patient</th>
+            <th>Medicine &amp; Regimen</th>
+            <th>Refills</th>
+            <th>Date</th>
+            <th>Status</th>
+            <th class="num no-print">Manage</th>
+          </tr>
+        </thead>
+        <tbody id="rx-tbody">
+          <% prescriptions.forEach(function(rx) { %>
+            <tr
+              data-rx-row="<%= rx.id %>"
+              data-status="<%= rx.status %>"
+              data-refill="<%= rx.refillStatus %>"
+              data-search="<%= (rx.patientName + ' ' + rx.patientIdCode + ' ' + rx.medicineName + ' ' + rx.pharmCompany + ' ' + rx.dosage).toLowerCase() %>"
+            >
+              <td style="white-space: nowrap;">
+                <div class="row-title"><a href="/doctor/folders/<%= rx.patientFolderId %>#prescriptions"><%= rx.patientName %></a></div>
+                <div class="row-sub mono"><%= rx.patientIdCode %> · #<%= rx.patientFolderId %></div>
+              </td>
+              <td>
+                <div class="row-title"><%= rx.medicineName %></div>
+                <div class="row-sub"><span class="mono"><%= rx.dosage %></span> · <%= rx.frequency %> · <%= rx.duration %></div>
+                <% if (rx.refillStatus === 'REQUESTED' && rx.refillRequestNote) { %>
+                  <div class="refill-note">Refill note: <%= rx.refillRequestNote %></div>
+                <% } %>
+              </td>
+              <td style="white-space: nowrap;">
+                <div class="mono" style="font-weight: 600;"><%= rx.refillsRemaining %> / <%= rx.refillsTotal %> left</div>
+                <div class="row-sub status-<%= rx.refillStatus.toLowerCase() %>">
+                  <%= rx.refillStatus === 'NONE' ? 'No request' : formatEnumLabel(rx.refillStatus) %>
+                </div>
+              </td>
+              <td class="mono" style="white-space: nowrap;"><%= rx.prescribedAt %></td>
+              <td style="white-space: nowrap;">
+                <span class="status-<%= rx.status.toLowerCase() %>"><%= formatEnumLabel(rx.status) %></span>
+              </td>
+              <td class="num no-print" style="white-space: nowrap;">
+                <div class="inline-actions" style="justify-content: flex-end;">
+                  <% if (rx.refillStatus === 'REQUESTED') { %>
+                    <form method="POST" action="/doctor/prescriptions/<%= rx.id %>/refill-respond">
                       <input type="hidden" name="returnTo" value="/doctor/prescriptions" />
-                      <select name="status" aria-label="Prescription status" onchange="this.form.submit()">
+                      <input type="hidden" name="decision" value="APPROVE" />
+                      <button type="submit" class="btn btn-compact">Approve</button>
+                    </form>
+                    <form method="POST" action="/doctor/prescriptions/<%= rx.id %>/refill-respond">
+                      <input type="hidden" name="returnTo" value="/doctor/prescriptions" />
+                      <input type="hidden" name="decision" value="DENY" />
+                      <button type="submit" class="danger-ghost">Deny</button>
+                    </form>
+                  <% } %>
+                  <button type="button" class="secondary btn-compact" onclick="toggleRxEdit('<%= rx.id %>')">Edit</button>
+                </div>
+              </td>
+            </tr>
+            <tr id="rx-edit-<%= rx.id %>" class="inline-edit-row hidden no-print" data-parent-rx="<%= rx.id %>">
+              <td colspan="6">
+                <form method="POST" action="/doctor/prescriptions/<%= rx.id %>/edit">
+                  <input type="hidden" name="returnTo" value="/doctor/prescriptions" />
+                  <div class="form-row-3">
+                    <div>
+                      <label for="edit-med-<%= rx.id %>">Medicine</label>
+                      <select id="edit-med-<%= rx.id %>" name="medicineId" required>
+                        <% medicines.forEach(function(m) { %>
+                          <option value="<%= m.id %>" <%= m.id === rx.medicineId ? 'selected' : '' %>><%= m.name %> · <%= m.pharmCompany %></option>
+                        <% }); %>
+                      </select>
+                    </div>
+                    <div>
+                      <label for="edit-dosage-<%= rx.id %>">Dosage</label>
+                      <input id="edit-dosage-<%= rx.id %>" name="dosage" type="text" value="<%= rx.dosage %>" required />
+                    </div>
+                    <div>
+                      <label for="edit-freq-<%= rx.id %>">Frequency</label>
+                      <input id="edit-freq-<%= rx.id %>" name="frequency" type="text" value="<%= rx.frequency %>" required />
+                    </div>
+                  </div>
+                  <div class="form-row-3">
+                    <div>
+                      <label for="edit-dur-<%= rx.id %>">Duration</label>
+                      <input id="edit-dur-<%= rx.id %>" name="duration" type="text" value="<%= rx.duration %>" required />
+                    </div>
+                    <div>
+                      <label for="edit-refills-<%= rx.id %>">Allowed Refills (used: <%= rx.refillsUsed %>)</label>
+                      <input id="edit-refills-<%= rx.id %>" name="refillsTotal" type="number" min="<%= rx.refillsUsed %>" max="12" value="<%= rx.refillsTotal %>" required />
+                    </div>
+                    <div>
+                      <label for="edit-status-<%= rx.id %>">Status</label>
+                      <select id="edit-status-<%= rx.id %>" name="status" required>
                         <% prescriptionStatuses.forEach(function(s) { %>
                           <option value="<%= s %>" <%= rx.status === s ? 'selected' : '' %>><%= formatEnumLabel(s) %></option>
                         <% }); %>
                       </select>
-                    </form>
+                    </div>
                   </div>
-                </td>
-              </tr>
-            <% }); %>
-          </tbody>
-        </table>
-      </div>
-    <% } %>
-  </section>
-
-  <section class="panel">
-    <div class="panel-header">
-      <h2>Quick Issue Prescription</h2>
+                  <label for="edit-notes-<%= rx.id %>">Administration Notes</label>
+                  <input id="edit-notes-<%= rx.id %>" name="notes" type="text" value="<%= rx.notes %>" />
+                  <div class="inline-actions" style="margin-top: 12px;">
+                    <button type="submit" class="btn-compact">Save Changes</button>
+                    <button type="button" class="secondary btn-compact" onclick="toggleRxEdit('<%= rx.id %>')">Cancel</button>
+                  </div>
+                </form>
+              </td>
+            </tr>
+          <% }); %>
+        </tbody>
+      </table>
     </div>
-    <% if (patientFolders.length === 0 || medicines.length === 0) { %>
-      <p class="field-hint" style="margin-top: 0;">You need at least one assigned patient folder and one medicine in the catalogue to issue a prescription.</p>
-    <% } else { %>
-      <form id="quick-rx-form" method="POST" action="/doctor/folders/<%= patientFolders[0].id %>/prescriptions" onsubmit="updateRxFormAction()">
-        <label for="quick-folder">Patient Folder</label>
-        <select id="quick-folder" onchange="updateRxFormAction()" required>
-          <% patientFolders.forEach(function(f) { %>
-            <option value="<%= f.id %>"><%= f.patientName %> · <%= f.patientIdCode %></option>
-          <% }); %>
-        </select>
+  <% } %>
+</section>
 
-        <label for="quick-medicine">Medicine</label>
-        <select id="quick-medicine" name="medicineId" required>
-          <% medicines.forEach(function(m) { %>
-            <option value="<%= m.id %>"><%= m.name %> · <%= m.pharmCompany %></option>
-          <% }); %>
-        </select>
+<section class="panel no-print">
+  <div class="panel-header">
+    <h2>Quick Issue Prescription</h2>
+  </div>
+  <% if (patientFolders.length === 0 || medicines.length === 0) { %>
+    <p class="field-hint" style="margin-top: 0;">You need at least one assigned patient folder and one medicine in the catalogue to issue a prescription.</p>
+  <% } else { %>
+    <form id="quick-rx-form" method="POST" action="/doctor/folders/<%= patientFolders[0].id %>/prescriptions" onsubmit="updateRxFormAction()">
+      <div class="form-row-3">
+        <div>
+          <label for="quick-folder">Patient Folder</label>
+          <select id="quick-folder" onchange="updateRxFormAction()" required>
+            <% patientFolders.forEach(function(f) { %>
+              <option value="<%= f.id %>"><%= f.patientName %> · <%= f.patientIdCode %></option>
+            <% }); %>
+          </select>
+        </div>
+        <div>
+          <label for="quick-medicine">Medicine</label>
+          <select id="quick-medicine" name="medicineId" required>
+            <% medicines.forEach(function(m) { %>
+              <option value="<%= m.id %>"><%= m.name %> · <%= m.pharmCompany %></option>
+            <% }); %>
+          </select>
+        </div>
+        <div>
+          <label for="quick-refills">Allowed Refills</label>
+          <input id="quick-refills" name="refillsTotal" type="number" min="0" max="12" value="2" required />
+        </div>
+      </div>
 
-        <label for="quick-dosage">Dosage</label>
-        <input id="quick-dosage" name="dosage" type="text" placeholder="e.g. 200 mg IV" required />
+      <div class="form-row-3">
+        <div>
+          <label for="quick-dosage">Dosage</label>
+          <input id="quick-dosage" name="dosage" type="text" placeholder="e.g. 200 mg IV" required />
+        </div>
+        <div>
+          <label for="quick-frequency">Frequency</label>
+          <input id="quick-frequency" name="frequency" type="text" placeholder="e.g. Every 3 weeks" required />
+        </div>
+        <div>
+          <label for="quick-duration">Duration</label>
+          <input id="quick-duration" name="duration" type="text" placeholder="e.g. 6 cycles" required />
+        </div>
+      </div>
 
-        <label for="quick-frequency">Frequency</label>
-        <input id="quick-frequency" name="frequency" type="text" placeholder="e.g. Every 3 weeks" required />
+      <label for="quick-notes">Notes (optional)</label>
+      <textarea id="quick-notes" name="notes" style="min-height: 58px;"></textarea>
 
-        <label for="quick-duration">Duration</label>
-        <input id="quick-duration" name="duration" type="text" placeholder="e.g. 6 cycles" required />
-
-        <label for="quick-notes">Notes (optional)</label>
-        <textarea id="quick-notes" name="notes" style="min-height: 60px;"></textarea>
-
-        <button type="submit" style="width: 100%;">Issue Prescription</button>
-      </form>
-    <% } %>
-  </section>
-</div>
+      <button type="submit">Issue Prescription</button>
+    </form>
+  <% } %>
+</section>
 
 <script>
   var currentRxStatus = 'ALL';
@@ -136,18 +248,29 @@
 
   function filterRx() {
     var query = (document.getElementById('rx-search').value || '').trim().toLowerCase();
-    var rows = document.querySelectorAll('#rx-tbody tr');
+    var rows = document.querySelectorAll('#rx-tbody tr[data-rx-row]');
     var shown = 0;
     for (var i = 0; i < rows.length; i++) {
       var row = rows[i];
-      var matchStatus = currentRxStatus === 'ALL' || row.dataset.status === currentRxStatus;
+      var matchStatus =
+        currentRxStatus === 'ALL' ||
+        (currentRxStatus === 'REFILL' ? row.dataset.refill === 'REQUESTED' : row.dataset.status === currentRxStatus);
       var matchQuery = !query || row.dataset.search.indexOf(query) !== -1;
       var visible = matchStatus && matchQuery;
       row.classList.toggle('hidden', !visible);
+      if (!visible) {
+        var editRow = document.getElementById('rx-edit-' + row.dataset.rxRow);
+        if (editRow) editRow.classList.add('hidden');
+      }
       if (visible) shown++;
     }
     var countEl = document.getElementById('rx-count');
     if (countEl) countEl.textContent = shown + ' shown';
+  }
+
+  function toggleRxEdit(id) {
+    var el = document.getElementById('rx-edit-' + id);
+    if (el) el.classList.toggle('hidden');
   }
 
   function updateRxFormAction() {
