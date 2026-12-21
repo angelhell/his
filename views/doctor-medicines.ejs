@@ -3,105 +3,147 @@
 <div class="page-header">
   <div>
     <h1>Medicine Catalogue</h1>
-    <p class="page-subtitle">Add, update, or remove approved oncology and supportive care medicines. Medicines linked to prescriptions cannot be deleted.</p>
+    <p class="page-subtitle">Add, update, or remove approved medicines and manage allergy class tags used during prescription safety checks.</p>
   </div>
 </div>
 
-<div class="grid-main-side">
-  <section class="panel">
-    <div class="panel-header">
-      <h2>Available Medicines</h2>
+<section class="panel">
+  <div class="panel-header">
+    <h2>Available Medicines</h2>
+    <div class="panel-actions no-print">
       <span class="panel-meta tabular" id="med-count"><%= medicines.length %> shown</span>
+      <a href="/pharmacy" class="btn secondary btn-compact">Open Pharmacy</a>
     </div>
+  </div>
 
-    <% if (medicines.length === 0) { %>
-      <div class="empty-state"><strong>Catalogue is empty</strong>Add a medicine using the form to make it available for prescriptions.</div>
-    <% } else { %>
-      <div class="toolbar">
-        <input
-          type="search"
-          id="med-search"
-          class="search-input"
-          placeholder="Search medicine or company..."
-          oninput="filterMedicines()"
-          aria-label="Search medicines"
-        />
-      </div>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>ID</th>
-              <th>Medicine Name</th>
-              <th>Company</th>
-              <th class="num">Used In Rx</th>
-              <th class="num">Actions</th>
-            </tr>
-          </thead>
-          <tbody id="med-tbody">
-            <% medicines.forEach(function(m) { %>
-              <tr data-med-row="<%= m.id %>" data-search="<%= (m.name + ' ' + m.pharmCompany).toLowerCase() %>">
-                <td class="mono">#<%= m.id %></td>
-                <td class="row-title"><%= m.name %></td>
-                <td><%= m.pharmCompany %></td>
-                <td class="num"><%= m.prescriptionCount %></td>
-                <td class="num">
-                  <div class="inline-actions" style="justify-content: flex-end;">
-                    <button type="button" class="secondary btn-compact" onclick="toggleMedEdit('<%= m.id %>')">Edit</button>
-                    <% if (m.prescriptionCount > 0) { %>
-                      <span class="panel-meta" title="Referenced by existing prescriptions">In use</span>
-                    <% } else { %>
-                      <button type="button" class="danger-ghost" onclick="confirmMedDelete(this, '<%= m.id %>')">Delete</button>
-                      <form id="delete-med-<%= m.id %>" method="POST" action="/doctor/medicines/<%= m.id %>/delete" class="hidden inline-actions">
-                        <button type="submit" class="danger-ghost" style="background: var(--err-bg);">Confirm</button>
-                        <button type="button" class="secondary btn-compact" onclick="cancelMedDelete('<%= m.id %>')">Cancel</button>
-                      </form>
-                    <% } %>
+  <% if (medicines.length === 0) { %>
+    <div class="empty-state"><strong>Catalogue is empty</strong>Add a medicine using the form below to make it available for prescriptions.</div>
+  <% } else { %>
+    <div class="toolbar">
+      <input
+        type="search"
+        id="med-search"
+        class="search-input"
+        placeholder="Search medicine, SKU, company, or tag..."
+        oninput="filterMedicines()"
+        aria-label="Search medicines"
+      />
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>SKU</th>
+            <th>Medicine &amp; Class Tags</th>
+            <th>Company</th>
+            <th class="num">Stock</th>
+            <th class="num">Used In Rx</th>
+            <th class="num">Actions</th>
+          </tr>
+        </thead>
+        <tbody id="med-tbody">
+          <% medicines.forEach(function(m) { %>
+            <tr data-med-row="<%= m.id %>" data-search="<%= (m.sku + ' ' + m.name + ' ' + m.pharmCompany + ' ' + (m.contraindications || []).join(' ')).toLowerCase() %>">
+              <td class="mono" style="white-space: nowrap;"><%= m.sku %></td>
+              <td>
+                <div class="row-title"><%= m.name %></div>
+                <% if (m.contraindications && m.contraindications.length > 0) { %>
+                  <div class="tag-row">
+                    <% m.contraindications.forEach(function(tag) { %>
+                      <span class="tag-inline"><%= tag %></span>
+                    <% }); %>
                   </div>
-                </td>
-              </tr>
-              <tr id="edit-med-row-<%= m.id %>" class="hidden" style="background: var(--bg-subtle);">
-                <td colspan="5">
-                  <form method="POST" action="/doctor/medicines/<%= m.id %>/edit" style="padding: 4px 0;">
-                    <div class="form-row-3" style="align-items: end;">
-                      <div>
-                        <label for="med-name-<%= m.id %>">Medicine Name</label>
-                        <input id="med-name-<%= m.id %>" name="name" type="text" value="<%= m.name %>" required />
-                      </div>
-                      <div>
-                        <label for="med-company-<%= m.id %>">Pharmaceutical Company</label>
-                        <input id="med-company-<%= m.id %>" name="pharmCompany" type="text" value="<%= m.pharmCompany %>" required />
-                      </div>
-                      <div class="inline-actions" style="padding-bottom: 1px;">
-                        <button type="submit" class="btn-compact">Save Changes</button>
-                        <button type="button" class="secondary btn-compact" onclick="toggleMedEdit('<%= m.id %>')">Cancel</button>
-                      </div>
+                <% } %>
+              </td>
+              <td><%= m.pharmCompany %></td>
+              <td class="num" style="white-space: nowrap;">
+                <div class="mono" style="font-weight: 600;"><%= m.stockQty %> <%= m.unitLabel %></div>
+                <div class="row-sub status-<%= m.stockStatus.toLowerCase() %>"><%= formatEnumLabel(m.stockStatus) %></div>
+              </td>
+              <td class="num"><%= m.prescriptionCount %></td>
+              <td class="num" style="white-space: nowrap;">
+                <div class="inline-actions" style="justify-content: flex-end;">
+                  <button type="button" class="secondary btn-compact" onclick="toggleMedEdit('<%= m.id %>')">Edit</button>
+                  <% if (m.prescriptionCount > 0) { %>
+                    <span class="panel-meta" title="Referenced by existing prescriptions">In use</span>
+                  <% } else { %>
+                    <button type="button" class="danger-ghost" onclick="confirmMedDelete(this, '<%= m.id %>')">Delete</button>
+                    <form id="delete-med-<%= m.id %>" method="POST" action="/doctor/medicines/<%= m.id %>/delete" class="hidden inline-actions">
+                      <button type="submit" class="danger-ghost" style="background: var(--err-bg);">Confirm</button>
+                      <button type="button" class="secondary btn-compact" onclick="cancelMedDelete('<%= m.id %>')">Cancel</button>
+                    </form>
+                  <% } %>
+                </div>
+              </td>
+            </tr>
+            <tr id="edit-med-row-<%= m.id %>" class="inline-edit-row hidden">
+              <td colspan="6">
+                <form method="POST" action="/doctor/medicines/<%= m.id %>/edit" style="padding: 4px 0;">
+                  <div class="form-row-3">
+                    <div>
+                      <label for="med-name-<%= m.id %>">Medicine Name</label>
+                      <input id="med-name-<%= m.id %>" name="name" type="text" value="<%= m.name %>" required />
                     </div>
-                  </form>
-                </td>
-              </tr>
-            <% }); %>
-          </tbody>
-        </table>
-      </div>
-    <% } %>
-  </section>
-
-  <section class="panel">
-    <div class="panel-header">
-      <h2>Add Medicine</h2>
+                    <div>
+                      <label for="med-company-<%= m.id %>">Pharmaceutical Company</label>
+                      <input id="med-company-<%= m.id %>" name="pharmCompany" type="text" value="<%= m.pharmCompany %>" required />
+                    </div>
+                    <div>
+                      <label for="med-tags-<%= m.id %>">Allergy / Class Tags</label>
+                      <input id="med-tags-<%= m.id %>" name="contraindicationsRaw" type="text" value="<%= (m.contraindications || []).join(', ') %>" placeholder="e.g. platinum, carboplatin" />
+                    </div>
+                  </div>
+                  <div class="inline-actions" style="margin-top: 12px;">
+                    <button type="submit" class="btn-compact">Save Changes</button>
+                    <button type="button" class="secondary btn-compact" onclick="toggleMedEdit('<%= m.id %>')">Cancel</button>
+                  </div>
+                </form>
+              </td>
+            </tr>
+          <% }); %>
+        </tbody>
+      </table>
     </div>
-    <form method="POST" action="/doctor/medicines">
-      <label for="med-name">Medicine Name</label>
-      <input id="med-name" name="name" type="text" placeholder="e.g. Docetaxel" required />
+  <% } %>
+</section>
 
-      <label for="med-company">Pharmaceutical Company</label>
-      <input id="med-company" name="pharmCompany" type="text" placeholder="e.g. Sanofi" required />
-
-      <button type="submit" style="width: 100%;">Add to Catalogue</button>
-    </form>
-  </section>
-</div>
+<section class="panel">
+  <div class="panel-header">
+    <h2>Add Medicine</h2>
+    <span class="panel-meta">Initial inventory &amp; safety tags can also be edited later in Pharmacy</span>
+  </div>
+  <form method="POST" action="/doctor/medicines">
+    <div class="form-row-3">
+      <div>
+        <label for="med-name">Medicine Name</label>
+        <input id="med-name" name="name" type="text" placeholder="e.g. Docetaxel" required />
+      </div>
+      <div>
+        <label for="med-company">Pharmaceutical Company</label>
+        <input id="med-company" name="pharmCompany" type="text" placeholder="e.g. Sanofi" required />
+      </div>
+      <div>
+        <label for="med-tags">Allergy / Class Tags (optional)</label>
+        <input id="med-tags" name="contraindicationsRaw" type="text" placeholder="e.g. taxane, docetaxel" />
+      </div>
+    </div>
+    <div class="form-row-3">
+      <div>
+        <label for="med-stock">Initial Stock Qty</label>
+        <input id="med-stock" name="stockQty" type="number" min="0" value="10" />
+      </div>
+      <div>
+        <label for="med-reorder">Reorder Level</label>
+        <input id="med-reorder" name="reorderLevel" type="number" min="0" value="5" />
+      </div>
+      <div>
+        <label for="med-unit">Unit Label</label>
+        <input id="med-unit" name="unitLabel" type="text" value="vial" placeholder="vial, pack, box" />
+      </div>
+    </div>
+    <button type="submit">Add to Catalogue</button>
+  </form>
+</section>
 
 <script>
   function filterMedicines() {

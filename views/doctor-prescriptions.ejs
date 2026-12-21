@@ -93,6 +93,17 @@
               <td>
                 <div class="row-title"><%= rx.medicineName %></div>
                 <div class="row-sub"><span class="mono"><%= rx.dosage %></span> · <%= rx.frequency %> · <%= rx.duration %></div>
+                <% if (rx.dispensingStatus) { %>
+                  <div class="row-sub">Pharmacy: <span class="status-<%= rx.dispensingStatus.toLowerCase() %>"><%= formatEnumLabel(rx.dispensingStatus) %></span></div>
+                <% } %>
+                <% if (rx.safetyAlertSummary) { %>
+                  <div class="safety-alert <%= rx.safetyAlertSummary.indexOf('SEVERE') !== -1 ? 'severe' : '' %>">
+                    <%= rx.safetyAlertSummary %>
+                    <% if (rx.safetyOverrideReason) { %>
+                      <div style="margin-top: 2px; font-weight: 500;">Override: <%= rx.safetyOverrideReason %></div>
+                    <% } %>
+                  </div>
+                <% } %>
                 <% if (rx.refillStatus === 'REQUESTED' && rx.refillRequestNote) { %>
                   <div class="refill-note">Refill note: <%= rx.refillRequestNote %></div>
                 <% } %>
@@ -165,8 +176,16 @@
                       </select>
                     </div>
                   </div>
-                  <label for="edit-notes-<%= rx.id %>">Administration Notes</label>
-                  <input id="edit-notes-<%= rx.id %>" name="notes" type="text" value="<%= rx.notes %>" />
+                  <div class="form-row">
+                    <div>
+                      <label for="edit-notes-<%= rx.id %>">Administration Notes</label>
+                      <input id="edit-notes-<%= rx.id %>" name="notes" type="text" value="<%= rx.notes %>" />
+                    </div>
+                    <div>
+                      <label for="edit-override-<%= rx.id %>">Safety Override Reason (required for severe allergy)</label>
+                      <input id="edit-override-<%= rx.id %>" name="safetyOverrideReason" type="text" value="<%= rx.safetyOverrideReason || '' %>" placeholder="Document desensitization or clinical rationale" />
+                    </div>
+                  </div>
                   <div class="inline-actions" style="margin-top: 12px;">
                     <button type="submit" class="btn-compact">Save Changes</button>
                     <button type="button" class="secondary btn-compact" onclick="toggleRxEdit('<%= rx.id %>')">Cancel</button>
@@ -227,8 +246,16 @@
         </div>
       </div>
 
-      <label for="quick-notes">Notes (optional)</label>
-      <textarea id="quick-notes" name="notes" style="min-height: 58px;"></textarea>
+      <div class="form-row">
+        <div>
+          <label for="quick-notes">Notes (optional)</label>
+          <textarea id="quick-notes" name="notes" style="min-height: 58px;"></textarea>
+        </div>
+        <div>
+          <label for="quick-override">Safety Override Reason (required for severe allergy)</label>
+          <textarea id="quick-override" name="safetyOverrideReason" style="min-height: 58px;" placeholder="Only needed if overriding a severe documented allergy..."></textarea>
+        </div>
+      </div>
 
       <button type="submit">Issue Prescription</button>
     </form>

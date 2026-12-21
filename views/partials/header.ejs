@@ -33,6 +33,9 @@
             <a href="/doctor/medicines" class="<%= activeNav === 'medicines' ? 'active' : '' %>">
               <span>Medicine Catalogue</span>
             </a>
+            <a href="/pharmacy" class="<%= activeNav === 'pharmacy' ? 'active' : '' %>">
+              <span>Pharmacy</span>
+            </a>
           <% } else { %>
             <div class="sidebar-section-label">Clinical Workspace</div>
             <a href="/doctor" class="<%= activeNav === 'folders' ? 'active' : '' %>">
@@ -56,6 +59,9 @@
             <a href="/doctor/medicines" class="<%= activeNav === 'medicines' ? 'active' : '' %>">
               <span>Medicine Catalogue</span>
             </a>
+            <a href="/pharmacy" class="<%= activeNav === 'pharmacy' ? 'active' : '' %>">
+              <span>Pharmacy</span>
+            </a>
           <% } %>
         <% } else if (session.userRole === 'ROLE_RECEPTIONIST') { %>
           <div class="sidebar-section-label">Front Desk</div>
@@ -67,6 +73,9 @@
           </a>
           <a href="/inpatient" class="<%= activeNav === 'inpatient' ? 'active' : '' %>">
             <span>Inpatient &amp; Beds</span>
+          </a>
+          <a href="/pharmacy" class="<%= activeNav === 'pharmacy' ? 'active' : '' %>">
+            <span>Pharmacy</span>
           </a>
           <a href="/receptionist/billing" class="<%= activeNav === 'billing' ? 'active' : '' %>">
             <span>Billing &amp; Claims</span>
@@ -84,6 +93,9 @@
           </a>
           <a href="/inpatient" class="<%= activeNav === 'inpatient' ? 'active' : '' %>">
             <span>Inpatient &amp; Beds</span>
+          </a>
+          <a href="/pharmacy" class="<%= activeNav === 'pharmacy' ? 'active' : '' %>">
+            <span>Pharmacy</span>
           </a>
           <a href="/admin?tab=billing" class="<%= activeNav === 'billing' ? 'active' : '' %>">
             <span>Billing &amp; Claims</span>

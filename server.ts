@@ -5,6 +5,7 @@ import express, { Request, Response, NextFunction } from 'express';
 import cookieParser from 'cookie-parser';
 import {
   AdmissionStatus,
+  AllergySeverity,
   AppointmentStatus,
   AppointmentType,
   AuditCategory,
@@ -13,12 +14,14 @@ import {
   ClaimStatus,
   DiagnosticTestCategory,
   DiagnosticTestStatus,
+  DispensingStatus,
   formatEnumLabel,
   LevelOfCareer,
   Oncologist,
   OncologistType,
   PrescriptionStatus,
   RefillStatus,
+  StockStatus,
   Surgeon,
   SurgeonType,
   SurgicalCaseStatus,
@@ -27,12 +30,14 @@ import {
 } from './src/entities.js';
 import {
   adminController,
+  allergyController,
   auditController,
   billingController,
   doctorController,
   formatCurrency,
   getEnumValues,
   inpatientController,
+  pharmacyController,
   prescriptionController,
   receptionistController,
   toCsv,
@@ -89,6 +94,9 @@ app.locals.claimStatuses = getEnumValues(ClaimStatus);
 app.locals.wardTypes = getEnumValues(WardType);
 app.locals.bedStatuses = getEnumValues(BedStatus);
 app.locals.admissionStatuses = getEnumValues(AdmissionStatus);
+app.locals.stockStatuses = getEnumValues(StockStatus);
+app.locals.dispensingStatuses = getEnumValues(DispensingStatus);
+app.locals.allergySeverities = getEnumValues(AllergySeverity);
 app.locals.auditCategories = getEnumValues(AuditCategory);
 app.locals.formatCurrency = formatCurrency;
 
@@ -1176,6 +1184,7 @@ app.post('/doctor/folders/:id/prescriptions', requireRole(UserRole.ROLE_DOCTOR),
     duration: String(req.body.duration ?? ''),
     notes: String(req.body.notes ?? ''),
     refillsTotal,
+    safetyOverrideReason: String(req.body.safetyOverrideReason ?? ''),
   });
   if (result.ok) {
     logAudit(req, AuditCategory.PRESCRIPTION, 'RX_ISSUED', result.message, `Folder #${folderId}`);
@@ -1206,6 +1215,7 @@ app.post('/doctor/prescriptions/:id/edit', requireRole(UserRole.ROLE_DOCTOR), (r
     notes: String(req.body.notes ?? ''),
     status: String(req.body.status ?? '') as PrescriptionStatus,
     refillsTotal,
+    safetyOverrideReason: String(req.body.safetyOverrideReason ?? ''),
   });
   if (result.ok) {
     logAudit(req, AuditCategory.PRESCRIPTION, 'RX_UPDATED', result.message, `Prescription #${prescriptionId}`);
@@ -1588,9 +1598,22 @@ app.get('/doctor/medicines', requireRole(UserRole.ROLE_DOCTOR), (req: Request, r
 });
 
 app.post('/doctor/medicines', requireRole(UserRole.ROLE_DOCTOR), (req: Request, res: Response) => {
+  const tagsRaw = String(req.body.contraindicationsRaw ?? '');
+  const contraindications = tagsRaw
+    .split(/[,;\n]+/)
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+  const stockQtyRaw = Number.parseInt(String(req.body.stockQty ?? ''), 10);
+  const reorderRaw = Number.parseInt(String(req.body.reorderLevel ?? ''), 10);
   const result = doctorController.addMedicineToCatalogue(
     String(req.body.name ?? ''),
-    String(req.body.pharmCompany ?? '')
+    String(req.body.pharmCompany ?? ''),
+    {
+      stockQty: Number.isNaN(stockQtyRaw) ? undefined : stockQtyRaw,
+      reorderLevel: Number.isNaN(reorderRaw) ? undefined : reorderRaw,
+      unitLabel: typeof req.body.unitLabel === 'string' ? req.body.unitLabel : undefined,
+      contraindications,
+    }
   );
   if (result.ok && result.data) {
     logAudit(req, AuditCategory.MEDICINE, 'MEDICINE_ADDED', result.message, `Medicine #${result.data.id}`);
@@ -1607,7 +1630,8 @@ app.post('/doctor/medicines/:id/edit', requireRole(UserRole.ROLE_DOCTOR), (req: 
   const result = doctorController.updateMedicine(
     id,
     String(req.body.name ?? ''),
-    String(req.body.pharmCompany ?? '')
+    String(req.body.pharmCompany ?? ''),
+    typeof req.body.contraindicationsRaw === 'string' ? req.body.contraindicationsRaw : undefined
   );
   if (result.ok) {
     logAudit(req, AuditCategory.MEDICINE, 'MEDICINE_UPDATED', result.message, `Medicine #${id}`);
@@ -1682,6 +1706,8 @@ app.get('/doctor/reports/prescriptions.csv', requireRole(UserRole.ROLE_DOCTOR), 
     rx.duration,
     `${rx.refillsRemaining}/${rx.refillsTotal}`,
     formatEnumLabel(rx.refillStatus),
+    rx.dispensingStatus ? formatEnumLabel(rx.dispensingStatus) : '—',
+    rx.safetyAlertSummary || 'Clear',
     formatEnumLabel(rx.status),
     rx.notes,
   ]);
@@ -1689,7 +1715,7 @@ app.get('/doctor/reports/prescriptions.csv', requireRole(UserRole.ROLE_DOCTOR), 
   sendCsvDownload(
     res,
     'prescriptions.csv',
-    ['Rx #', 'Date', 'Patient ID', 'Patient Name', 'Medicine', 'Company', 'Dosage', 'Frequency', 'Duration', 'Refills Left', 'Refill Status', 'Status', 'Notes'],
+    ['Rx #', 'Date', 'Patient ID', 'Patient Name', 'Medicine', 'Company', 'Dosage', 'Frequency', 'Duration', 'Refills Left', 'Refill Status', 'Dispensing Status', 'Safety Alert', 'Status', 'Notes'],
     rows
   );
 });
@@ -1905,6 +1931,168 @@ app.get('/inpatient/reports/admissions.csv', requireAnyRole(ALL_STAFF_ROLES), (r
     rows
   );
 });
+
+// ---------- Pharmacy Inventory, Stock Alerts & Dispensing Queue ----------
+app.get('/pharmacy', requireAnyRole(ALL_STAFF_ROLES), (req: Request, res: Response) => {
+  const session = getSession(req)!;
+  res.render('pharmacy', {
+    title: 'Pharmacy & Dispensing — HospitalApp',
+    session,
+    flash: getFlash(req),
+    activeNav: 'pharmacy',
+    breadcrumbs: [
+      { label: 'HospitalApp', href: redirectForRole(session.userRole, session.doctorKind) },
+      { label: 'Pharmacy' },
+    ],
+    topbarAction: { type: 'print', label: 'Print Queue' },
+    summary: pharmacyController.getSummary(),
+    inventory: pharmacyController.listInventory(),
+    dispensingQueue: pharmacyController.listDispensingQueue(),
+  });
+});
+
+app.post('/pharmacy/inventory/:id/adjust', requireAnyRole(ALL_STAFF_ROLES), (req: Request, res: Response) => {
+  const medicineId = Number.parseInt(String(req.params.id), 10);
+  const setQtyRaw = String(req.body.setQty ?? '').trim();
+  const reorderRaw = String(req.body.reorderLevel ?? '').trim();
+  const result = pharmacyController.adjustStock({
+    medicineId,
+    setQty: setQtyRaw !== '' ? Number.parseInt(setQtyRaw, 10) : undefined,
+    reorderLevel: reorderRaw !== '' ? Number.parseInt(reorderRaw, 10) : undefined,
+    unitLabel: typeof req.body.unitLabel === 'string' ? req.body.unitLabel : undefined,
+    lotNumber: typeof req.body.lotNumber === 'string' ? req.body.lotNumber : undefined,
+    expiryDate: typeof req.body.expiryDate === 'string' ? req.body.expiryDate : undefined,
+    contraindicationsRaw:
+      typeof req.body.contraindicationsRaw === 'string' ? req.body.contraindicationsRaw : undefined,
+  });
+  if (result.ok && result.data) {
+    logAudit(req, AuditCategory.PHARMACY, 'STOCK_ADJUSTED', result.message, result.data.sku);
+  }
+  redirectWithFlash(
+    res,
+    '/pharmacy#inventory',
+    result.ok ? { message: result.message } : { error: result.error }
+  );
+});
+
+app.post('/pharmacy/dispensing/:id/status', requireAnyRole(ALL_STAFF_ROLES), (req: Request, res: Response) => {
+  const session = getSession(req)!;
+  const dispenseId = Number.parseInt(String(req.params.id), 10);
+  const qtyRaw = Number.parseInt(String(req.body.quantity ?? ''), 10);
+  const result = pharmacyController.updateDispenseStatus({
+    dispenseId,
+    status: String(req.body.status ?? '') as DispensingStatus,
+    quantity: Number.isNaN(qtyRaw) ? undefined : qtyRaw,
+    lotNumber: typeof req.body.lotNumber === 'string' ? req.body.lotNumber : undefined,
+    notes: typeof req.body.notes === 'string' ? req.body.notes : undefined,
+    actorUsername: session.username,
+  });
+  if (result.ok && result.data) {
+    logAudit(req, AuditCategory.PHARMACY, `DISPENSE_${result.data.status}`, result.message, `Dispense #${dispenseId}`);
+  }
+  redirectWithFlash(
+    res,
+    '/pharmacy#dispensing-queue',
+    result.ok ? { message: result.message } : { error: result.error }
+  );
+});
+
+app.get('/pharmacy/reports/inventory.csv', requireAnyRole(ALL_STAFF_ROLES), (req: Request, res: Response) => {
+  const rows = pharmacyController.listInventory().map((m) => [
+    m.sku,
+    m.name,
+    m.pharmCompany,
+    m.lotNumber,
+    m.expiryDate,
+    m.stockQty,
+    m.reorderLevel,
+    m.unitLabel,
+    formatEnumLabel(m.stockStatus),
+    (m.contraindications || []).join('; '),
+    m.pendingDispenseCount,
+  ]);
+  logAudit(req, AuditCategory.PHARMACY, 'EXPORT_CSV', 'Exported pharmacy inventory CSV report.', 'pharmacy-inventory.csv');
+  sendCsvDownload(
+    res,
+    'pharmacy-inventory.csv',
+    ['SKU', 'Medicine', 'Company', 'Lot #', 'Expiry Date', 'On Hand', 'Reorder Level', 'Unit', 'Status', 'Allergy Tags', 'Queued Dispenses'],
+    rows
+  );
+});
+
+app.get('/pharmacy/reports/dispensing.csv', requireAnyRole(ALL_STAFF_ROLES), (req: Request, res: Response) => {
+  const rows = pharmacyController.listDispensingQueue().map((d) => [
+    d.id,
+    d.prescriptionId,
+    d.createdAt,
+    d.patientIdCode,
+    d.patientName,
+    d.medicineSku,
+    d.medicineName,
+    d.dosage,
+    d.frequency,
+    d.quantity,
+    d.unitLabel,
+    d.lotNumber,
+    formatEnumLabel(d.status),
+    d.safetyAlertSummary || 'Clear',
+    d.dispensedByUsername,
+    d.dispensedAt,
+    d.notes,
+  ]);
+  logAudit(req, AuditCategory.PHARMACY, 'EXPORT_CSV', 'Exported pharmacy dispensing queue CSV report.', 'dispensing-queue.csv');
+  sendCsvDownload(
+    res,
+    'dispensing-queue.csv',
+    ['Queue #', 'Rx #', 'Queued Date', 'Patient ID', 'Patient Name', 'SKU', 'Medicine', 'Dosage', 'Frequency', 'Qty', 'Unit', 'Lot #', 'Status', 'Safety Check', 'Dispensed By', 'Dispensed Date', 'Notes'],
+    rows
+  );
+});
+
+// ---------- Patient Allergies & Safety Profile ----------
+function safeAllergyReturnTo(raw: unknown, patientIdCode: string, role: UserRole): string {
+  if (typeof raw === 'string' && (raw.startsWith('/doctor') || raw.startsWith('/receptionist'))) {
+    return raw;
+  }
+  return role === UserRole.ROLE_RECEPTIONIST
+    ? `/receptionist/patients/${encodeURIComponent(patientIdCode)}#allergies`
+    : '/doctor';
+}
+
+app.post(
+  '/patients/:idCode/allergies',
+  requireAnyRole([UserRole.ROLE_RECEPTIONIST, UserRole.ROLE_DOCTOR, UserRole.ROLE_ADMIN]),
+  (req: Request, res: Response) => {
+    const session = getSession(req)!;
+    const patientIdCode = String(req.params.idCode);
+    const returnTo = safeAllergyReturnTo(req.body.returnTo, patientIdCode, session.userRole);
+    const result = allergyController.addAllergy({
+      patientIdCode,
+      substance: String(req.body.substance ?? ''),
+      reaction: String(req.body.reaction ?? ''),
+      severity: String(req.body.severity ?? '') as AllergySeverity,
+    });
+    if (result.ok) {
+      logAudit(req, AuditCategory.PATIENT, 'ALLERGY_ADDED', result.message, patientIdCode);
+    }
+    redirectWithFlash(res, returnTo, result.ok ? { message: result.message } : { error: result.error });
+  }
+);
+
+app.post(
+  '/patients/:idCode/allergies/remove',
+  requireAnyRole([UserRole.ROLE_RECEPTIONIST, UserRole.ROLE_DOCTOR, UserRole.ROLE_ADMIN]),
+  (req: Request, res: Response) => {
+    const session = getSession(req)!;
+    const patientIdCode = String(req.params.idCode);
+    const returnTo = safeAllergyReturnTo(req.body.returnTo, patientIdCode, session.userRole);
+    const result = allergyController.removeAllergy(patientIdCode, String(req.body.substance ?? ''));
+    if (result.ok) {
+      logAudit(req, AuditCategory.PATIENT, 'ALLERGY_REMOVED', result.message, patientIdCode);
+    }
+    redirectWithFlash(res, returnTo, result.ok ? { message: result.message } : { error: result.error });
+  }
+);
 
 async function startServer(): Promise<void> {
   await seedDemoData();

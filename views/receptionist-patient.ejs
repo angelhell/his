@@ -168,6 +168,58 @@
   </div>
 <% } %>
 
+<section class="panel" id="allergies">
+  <div class="panel-header">
+    <h2>Documented Allergies</h2>
+    <% var patAllergies = Array.isArray(summary.patient.allergies) ? summary.patient.allergies : []; %>
+    <span class="panel-meta tabular"><%= patAllergies.length %> recorded</span>
+  </div>
+  <% if (patAllergies.length === 0) { %>
+    <p class="field-hint" style="margin: 0 0 12px;">No known drug allergies recorded during intake.</p>
+  <% } else { %>
+    <ul class="allergy-list" style="margin-bottom: 16px;">
+      <% patAllergies.forEach(function(a) { %>
+        <li class="allergy-item severity-<%= a.severity.toLowerCase() %>">
+          <div class="allergy-item-main">
+            <div class="allergy-item-title">
+              <span><%= a.substance %></span>
+              <span class="allergy-<%= a.severity.toLowerCase() %>"><%= formatEnumLabel(a.severity) %></span>
+            </div>
+            <div class="allergy-item-sub"><%= a.reaction %></div>
+          </div>
+          <form method="POST" action="/patients/<%= encodeURIComponent(summary.patient.idCode) %>/allergies/remove" class="no-print" style="margin: 0;">
+            <input type="hidden" name="substance" value="<%= a.substance %>" />
+            <input type="hidden" name="returnTo" value="/receptionist/patients/<%= encodeURIComponent(summary.patient.idCode) %>#allergies" />
+            <button type="submit" class="danger-ghost">Remove</button>
+          </form>
+        </li>
+      <% }); %>
+    </ul>
+  <% } %>
+  <form method="POST" action="/patients/<%= encodeURIComponent(summary.patient.idCode) %>/allergies" class="no-print" style="padding-top: 14px; border-top: 1px solid var(--border);">
+    <input type="hidden" name="returnTo" value="/receptionist/patients/<%= encodeURIComponent(summary.patient.idCode) %>#allergies" />
+    <div class="form-row-3" style="align-items: end;">
+      <div>
+        <label for="rec-allergy-sub">Substance / Drug Class</label>
+        <input id="rec-allergy-sub" name="substance" type="text" placeholder="e.g. Platinum, Penicillin" required />
+      </div>
+      <div>
+        <label for="rec-allergy-sev">Severity</label>
+        <select id="rec-allergy-sev" name="severity" required>
+          <% allergySeverities.forEach(function(sev) { %>
+            <option value="<%= sev %>" <%= sev === 'MODERATE' ? 'selected' : '' %>><%= formatEnumLabel(sev) %></option>
+          <% }); %>
+        </select>
+      </div>
+      <div>
+        <label for="rec-allergy-react">Reaction</label>
+        <input id="rec-allergy-react" name="reaction" type="text" placeholder="e.g. Hives, anaphylaxis" />
+      </div>
+    </div>
+    <button type="submit" class="secondary btn-compact" style="margin-top: 12px;">Add Allergy</button>
+  </form>
+</section>
+
 <section class="panel">
   <div class="panel-header">
     <h2>Prescription Summary</h2>

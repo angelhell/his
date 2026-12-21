@@ -5,6 +5,7 @@ import {
   BedStatus,
   BillingClaim,
   DiagnosticTest,
+  DispensingRecord,
   HospitalBed,
   InpatientAdmission,
   isOncologist,
@@ -31,6 +32,7 @@ class InMemoryStore {
   private nextBillingClaimId = 1;
   private nextBedId = 1;
   private nextAdmissionId = 1;
+  private nextDispenseId = 1;
   private nextAuditLogId = 1;
 
   public users = new Map<number, User>();
@@ -45,6 +47,7 @@ class InMemoryStore {
   public billingClaims = new Map<number, BillingClaim>();
   public beds = new Map<number, HospitalBed>();
   public admissions = new Map<number, InpatientAdmission>();
+  public dispensingRecords = new Map<number, DispensingRecord>();
   public auditLogs: AuditLogEntry[] = [];
 
   public allocateUserId(): number {
@@ -85,6 +88,10 @@ class InMemoryStore {
 
   public allocateAdmissionId(): number {
     return this.nextAdmissionId++;
+  }
+
+  public allocateDispenseId(): number {
+    return this.nextDispenseId++;
   }
 
   public allocateAuditLogId(): number {
@@ -156,6 +163,13 @@ export const medicineDao = {
       id: medicine.id && medicine.id > 0 ? medicine.id : store.allocateMedicineId(),
       name: medicine.name,
       pharmCompany: medicine.pharmCompany,
+      sku: medicine.sku,
+      stockQty: medicine.stockQty,
+      reorderLevel: medicine.reorderLevel,
+      unitLabel: medicine.unitLabel,
+      lotNumber: medicine.lotNumber,
+      expiryDate: medicine.expiryDate,
+      contraindications: [...(medicine.contraindications || [])],
     };
     store.medicines.set(saved.id, saved);
     return saved;
@@ -497,6 +511,57 @@ export const admissionDao = {
   },
 };
 
+export const dispensingDao = {
+  save(record: Omit<DispensingRecord, 'id'> & { id?: number }): DispensingRecord {
+    const saved: DispensingRecord = {
+      ...record,
+      id: record.id && record.id > 0 ? record.id : store.allocateDispenseId(),
+    };
+    store.dispensingRecords.set(saved.id, saved);
+    return saved;
+  },
+
+  findById(id: number): DispensingRecord | null {
+    return store.dispensingRecords.get(id) ?? null;
+  },
+
+  delete(id: number): boolean {
+    return store.dispensingRecords.delete(id);
+  },
+
+  deleteByFolder(folderId: number): number {
+    let count = 0;
+    for (const [id, rec] of store.dispensingRecords.entries()) {
+      if (rec.patientFolderId === folderId) {
+        store.dispensingRecords.delete(id);
+        count++;
+      }
+    }
+    return count;
+  },
+
+  deleteByPrescription(prescriptionId: number): number {
+    let count = 0;
+    for (const [id, rec] of store.dispensingRecords.entries()) {
+      if (rec.prescriptionId === prescriptionId) {
+        store.dispensingRecords.delete(id);
+        count++;
+      }
+    }
+    return count;
+  },
+
+  listAll(): DispensingRecord[] {
+    return Array.from(store.dispensingRecords.values());
+  },
+
+  findByPrescriptionId(prescriptionId: number): DispensingRecord[] {
+    return Array.from(store.dispensingRecords.values()).filter(
+      (r) => r.prescriptionId === prescriptionId
+    );
+  },
+};
+
 const MAX_AUDIT_ENTRIES = 500;
 
 export const auditLogDao = {
@@ -545,6 +610,7 @@ export const patientFolderDao = {
     diagnosticTestDao.deleteByFolder(id);
     billingClaimDao.deleteByFolder(id);
     admissionDao.deleteByFolder(id);
+    dispensingDao.deleteByFolder(id);
     return store.patientFolders.delete(id);
   },
 

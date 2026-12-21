@@ -1270,6 +1270,191 @@ input[type="time"]:focus-visible {
   max-width: 240px;
 }
 
+/* ---------- Pharmacy inventory, dispensing queue & allergy safety ---------- */
+.status-in_stock,
+.status-dispensed {
+  color: var(--ok-text);
+  font-weight: 600;
+}
+
+.status-low_stock,
+.status-pending {
+  color: var(--warn-text);
+  font-weight: 600;
+}
+
+.status-out_of_stock {
+  color: var(--err-text);
+  font-weight: 700;
+}
+
+.status-ready {
+  color: #1d4ed8;
+  font-weight: 600;
+}
+
+.status-on_hold {
+  color: var(--err-text);
+  font-weight: 600;
+}
+
+.allergy-mild {
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+.allergy-moderate {
+  color: var(--warn-text);
+  font-weight: 600;
+}
+
+.allergy-severe {
+  color: var(--err-text);
+  font-weight: 700;
+}
+
+.safety-alert {
+  margin-top: 4px;
+  padding: 4px 8px;
+  border-left: 3px solid var(--warn-text);
+  background: #fdf8ef;
+  color: var(--warn-text);
+  font-size: 12px;
+  line-height: 1.4;
+  border-radius: 0 4px 4px 0;
+  max-width: 300px;
+}
+
+.safety-alert.severe {
+  border-left-color: var(--err-text);
+  background: var(--err-bg);
+  color: var(--err-text);
+}
+
+.stock-alert-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 16px;
+  margin-bottom: 20px;
+  background: #fdf8ef;
+  border: 1px solid #ecd4a7;
+  border-left: 3px solid var(--warn-text);
+  border-radius: var(--radius-sm);
+  color: #6b4006;
+  font-size: 13.5px;
+  flex-wrap: wrap;
+}
+
+.stock-alert-strip.critical {
+  background: var(--err-bg);
+  border-color: var(--err-border);
+  border-left-color: var(--err-text);
+  color: var(--err-text);
+}
+
+.allergy-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.allergy-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-left-width: 3px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+}
+
+.allergy-item.severity-mild {
+  border-left-color: var(--border-strong);
+}
+
+.allergy-item.severity-moderate {
+  border-left-color: #b45309;
+  background: #fdfbf6;
+}
+
+.allergy-item.severity-severe {
+  border-left-color: var(--err-text);
+  background: #fef8f8;
+}
+
+.allergy-item-main {
+  min-width: 0;
+}
+
+.allergy-item-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.allergy-item-sub {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  margin-top: 2px;
+}
+
+.tag-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 3px;
+}
+
+.tag-inline {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-secondary);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  padding: 1px 5px;
+}
+
+.expiry-warn {
+  color: var(--warn-text);
+  font-weight: 600;
+}
+
+input[type="number"] {
+  width: 100%;
+  padding: 9px 11px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  font-size: 13.5px;
+  font-family: inherit;
+  color: var(--text-primary);
+  background: var(--bg-surface);
+}
+
+input[type="number"]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.compact-form input[type="number"] {
+  width: 56px;
+  height: 30px;
+  padding: 4px 7px;
+  font-size: 12.5px;
+  font-family: var(--font-mono);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     transition: none !important;

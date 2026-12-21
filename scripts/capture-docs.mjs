@@ -36,48 +36,46 @@ async function main() {
   await pause(800);
   await page.screenshot({ path: `${MEDIA_DIR}/01-login.png` });
 
-  // 2. Oncologist Portal — Prescriptions & Refills Queue
+  // 2. Pharmacy & Dispensing Queue (stock alerts + dispensing queue + inventory)
   await page.click('button[data-username="doctor"]');
   await pause(450);
   await page.click('button[type="submit"]');
   await page.waitForLoadState('networkidle');
+  await page.click('a[href="/pharmacy"]');
+  await page.waitForLoadState('networkidle');
+  await pause(950);
+  await page.screenshot({ path: `${MEDIA_DIR}/02-pharmacy.png` });
+
+  // 3. Oncologist Portal — Prescriptions & Refills Queue (safety alerts + pharmacy status)
   await page.click('a[href="/doctor/prescriptions"]');
   await page.waitForLoadState('networkidle');
   await pause(900);
-  await page.screenshot({ path: `${MEDIA_DIR}/02-doctor-prescriptions.png` });
+  await page.screenshot({ path: `${MEDIA_DIR}/03-doctor-prescriptions.png` });
 
-  // 3. Inpatient Wards & Beds Board (live bed status + admissions)
+  // 4. Doctor Folder — Allergies & Safety Profile (Marcus Okafor, Severe Platinum allergy)
+  await page.goto(`${BASE_URL}/doctor/folders/2`, { waitUntil: 'networkidle' });
+  await pause(900);
+  await page.screenshot({ path: `${MEDIA_DIR}/04-doctor-folder-allergies.png` });
+
+  // 5. Inpatient Wards & Beds Board (live bed status + admissions)
   await page.click('a[href="/inpatient"]');
   await page.waitForLoadState('networkidle');
-  await pause(950);
-  await page.screenshot({ path: `${MEDIA_DIR}/03-inpatient-wards.png` });
+  await pause(900);
+  await page.screenshot({ path: `${MEDIA_DIR}/05-inpatient-wards.png` });
 
-  // 4. Printable Hospital Discharge Summary (ADM-2026-001)
+  // 6. Printable Hospital Discharge Summary (ADM-2026-001)
   await page.click('a[href="/inpatient/admissions/1"]');
   await page.waitForLoadState('networkidle');
-  await pause(950);
-  await page.screenshot({ path: `${MEDIA_DIR}/04-discharge-summary.png` });
+  await pause(850);
+  await page.screenshot({ path: `${MEDIA_DIR}/06-discharge-summary.png` });
 
-  // 5. Oncologist Portal — Diagnostics Board
+  // 7. Oncologist Portal — Diagnostics Board
   await page.click('a[href="/doctor/diagnostics"]');
   await page.waitForLoadState('networkidle');
   await pause(850);
-  await page.screenshot({ path: `${MEDIA_DIR}/05-doctor-diagnostics.png` });
+  await page.screenshot({ path: `${MEDIA_DIR}/07-doctor-diagnostics.png` });
 
-  // 6. Surgeon Workspace — Case Detail w/ Linked Diagnostics
-  await page.click('button.sidebar-btn');
-  await page.waitForLoadState('networkidle');
-  await pause(450);
-  await page.click('button[data-username="dr.kim"]');
-  await pause(450);
-  await page.click('button[type="submit"]');
-  await page.waitForLoadState('networkidle');
-  await page.click('a[href="/doctor/cases/3"]');
-  await page.waitForLoadState('networkidle');
-  await pause(850);
-  await page.screenshot({ path: `${MEDIA_DIR}/06-surgeon-case-detail.png` });
-
-  // 7. Receptionist — Billing & Insurance Claims Workspace
+  // 8. Receptionist — Billing & Insurance Claims Workspace
   await page.click('button.sidebar-btn');
   await page.waitForLoadState('networkidle');
   await pause(450);
@@ -88,9 +86,9 @@ async function main() {
   await page.click('a[href="/receptionist/billing"]');
   await page.waitForLoadState('networkidle');
   await pause(850);
-  await page.screenshot({ path: `${MEDIA_DIR}/07-receptionist-billing.png` });
+  await page.screenshot({ path: `${MEDIA_DIR}/08-receptionist-billing.png` });
 
-  // 8. Admin Console — Printable Hospital Operations Report
+  // 9. Admin Console — Activity Audit Log (incl. PHARMACY & ALLERGY events)
   await page.click('button.sidebar-btn');
   await page.waitForLoadState('networkidle');
   await pause(450);
@@ -98,12 +96,6 @@ async function main() {
   await pause(450);
   await page.click('button[type="submit"]');
   await page.waitForLoadState('networkidle');
-  await page.click('a[href="/admin/reports/summary"]');
-  await page.waitForLoadState('networkidle');
-  await pause(900);
-  await page.screenshot({ path: `${MEDIA_DIR}/08-admin-report.png` });
-
-  // 9. Admin Console — Activity Audit Log (incl. INPATIENT & PRESCRIPTION events)
   await page.click('a[href="/admin?tab=audit"]');
   await page.waitForLoadState('networkidle');
   await pause(900);

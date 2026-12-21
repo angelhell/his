@@ -1,4 +1,5 @@
 import {
+  AllergySeverity,
   AppointmentStatus,
   AppointmentType,
   AuditCategory,
@@ -7,6 +8,7 @@ import {
   ClaimStatus,
   DiagnosticTestCategory,
   DiagnosticTestStatus,
+  DispensingStatus,
   LevelOfCareer,
   OncologistType,
   PrescriptionStatus,
@@ -18,10 +20,12 @@ import {
 } from './entities.js';
 import {
   adminController,
+  allergyController,
   auditController,
   billingController,
   doctorController,
   inpatientController,
+  pharmacyController,
   receptionistController,
   userController,
 } from './controllers.js';
@@ -98,12 +102,60 @@ export async function seedDemoData(): Promise<void> {
     surgeonType: SurgeonType.SURGEON_TYPE_CARDIOTHORACIC,
   });
 
-  const mPaclitaxel = doctorController.addMedicineToCatalogue('Paclitaxel', 'Bristol Myers Squibb');
-  const mCarboplatin = doctorController.addMedicineToCatalogue('Carboplatin', 'Pfizer Oncology');
-  const mPembrolizumab = doctorController.addMedicineToCatalogue('Pembrolizumab', 'Merck');
-  const mCisplatin = doctorController.addMedicineToCatalogue('Cisplatin', 'Fresenius Kabi');
-  const mOndansetron = doctorController.addMedicineToCatalogue('Ondansetron', 'Novartis');
-  doctorController.addMedicineToCatalogue('Dexamethasone', 'Sanofi');
+  const mPaclitaxel = doctorController.addMedicineToCatalogue('Paclitaxel', 'Bristol Myers Squibb', {
+    sku: 'RX-PAC-001',
+    stockQty: 14,
+    reorderLevel: 6,
+    unitLabel: 'vial',
+    lotNumber: 'LOT-26A-104',
+    expiryDate: dateOffset(240),
+    contraindications: ['taxane', 'paclitaxel'],
+  });
+  const mCarboplatin = doctorController.addMedicineToCatalogue('Carboplatin', 'Pfizer Oncology', {
+    sku: 'RX-CAR-002',
+    stockQty: 4,
+    reorderLevel: 6,
+    unitLabel: 'vial',
+    lotNumber: 'LOT-26B-219',
+    expiryDate: dateOffset(180),
+    contraindications: ['platinum', 'carboplatin'],
+  });
+  const mPembrolizumab = doctorController.addMedicineToCatalogue('Pembrolizumab', 'Merck', {
+    sku: 'RX-PEM-003',
+    stockQty: 3,
+    reorderLevel: 4,
+    unitLabel: 'vial',
+    lotNumber: 'LOT-26C-301',
+    expiryDate: dateOffset(35),
+    contraindications: ['checkpoint', 'pd-1'],
+  });
+  const mCisplatin = doctorController.addMedicineToCatalogue('Cisplatin', 'Fresenius Kabi', {
+    sku: 'RX-CIS-004',
+    stockQty: 0,
+    reorderLevel: 5,
+    unitLabel: 'vial',
+    lotNumber: 'LOT-26D-088',
+    expiryDate: dateOffset(120),
+    contraindications: ['platinum', 'cisplatin'],
+  });
+  const mOndansetron = doctorController.addMedicineToCatalogue('Ondansetron', 'Novartis', {
+    sku: 'RX-OND-005',
+    stockQty: 42,
+    reorderLevel: 10,
+    unitLabel: 'pack',
+    lotNumber: 'LOT-26E-552',
+    expiryDate: dateOffset(310),
+    contraindications: ['5-ht3', 'serotonin'],
+  });
+  doctorController.addMedicineToCatalogue('Dexamethasone', 'Sanofi', {
+    sku: 'RX-DEX-006',
+    stockQty: 28,
+    reorderLevel: 8,
+    unitLabel: 'vial',
+    lotNumber: 'LOT-26F-610',
+    expiryDate: dateOffset(275),
+    contraindications: ['corticosteroid', 'steroid'],
+  });
 
   if (!elena.ok || !elena.data || !rohan.ok || !rohan.data) return;
   const elenaId = elena.data.id;
@@ -157,6 +209,32 @@ export async function seedDemoData(): Promise<void> {
     oncologistId: rohanId,
   });
 
+  // Patient allergy profiles for live prescription safety checking
+  allergyController.addAllergy({
+    patientIdCode: 'PT-1042',
+    substance: 'Taxane',
+    reaction: 'Mild rash & tingling during prior exposure',
+    severity: AllergySeverity.MODERATE,
+  });
+  allergyController.addAllergy({
+    patientIdCode: 'PT-1089',
+    substance: 'Platinum',
+    reaction: 'Anaphylactic reaction requiring epinephrine',
+    severity: AllergySeverity.SEVERE,
+  });
+  allergyController.addAllergy({
+    patientIdCode: 'PT-1120',
+    substance: 'Penicillin',
+    reaction: 'Localized hives',
+    severity: AllergySeverity.MILD,
+  });
+  allergyController.addAllergy({
+    patientIdCode: 'PT-1154',
+    substance: 'Sulfonamides',
+    reaction: 'Maculopapular rash',
+    severity: AllergySeverity.MODERATE,
+  });
+
   if (p1.ok && p1.data) {
     doctorController.addTestsAndAnamnesisToPatientFolder({
       doctorUserId: elenaId,
@@ -178,6 +256,7 @@ export async function seedDemoData(): Promise<void> {
         status: PrescriptionStatus.ACTIVE,
         refillsTotal: 3,
         refillsUsed: 1,
+        skipAutoQueue: true,
       });
     }
     if (mOndansetron.ok && mOndansetron.data) {
@@ -196,6 +275,7 @@ export async function seedDemoData(): Promise<void> {
         refillStatus: RefillStatus.REQUESTED,
         refillRequestedAt: dateOffset(-1),
         refillRequestNote: 'Patient requested Cycle 2 antiemetic refill prior to next infusion.',
+        skipAutoQueue: true,
       });
     }
 
@@ -255,6 +335,7 @@ export async function seedDemoData(): Promise<void> {
         status: PrescriptionStatus.ACTIVE,
         refillsTotal: 5,
         refillsUsed: 1,
+        skipAutoQueue: true,
       });
     }
     if (mCarboplatin.ok && mCarboplatin.data) {
@@ -270,6 +351,8 @@ export async function seedDemoData(): Promise<void> {
         status: PrescriptionStatus.COMPLETED,
         refillsTotal: 0,
         refillsUsed: 0,
+        safetyOverrideReason: 'Desensitization protocol documented prior to allergy update.',
+        skipAutoQueue: true,
       });
     }
 
@@ -347,6 +430,7 @@ export async function seedDemoData(): Promise<void> {
         status: PrescriptionStatus.ACTIVE,
         refillsTotal: 5,
         refillsUsed: 0,
+        skipAutoQueue: true,
       });
     }
 
@@ -793,6 +877,36 @@ export async function seedDemoData(): Promise<void> {
     });
   }
 
+  // Seed Pharmacy dispensing queue (1 dispensed, 1 ready, 2 pending incl. low/out-of-stock)
+  pharmacyController.createDispenseOrder({
+    prescriptionId: 1,
+    quantity: 1,
+    status: DispensingStatus.DISPENSED,
+    notes: 'Cycle 1 Paclitaxel dispensed with premedication kit.',
+    createdAt: dateOffset(-14),
+  });
+  pharmacyController.createDispenseOrder({
+    prescriptionId: 2,
+    quantity: 1,
+    status: DispensingStatus.READY,
+    notes: 'Packaged at outpatient pharmacy window #2.',
+    createdAt: dateOffset(-1),
+  });
+  pharmacyController.createDispenseOrder({
+    prescriptionId: 3,
+    quantity: 1,
+    status: DispensingStatus.PENDING,
+    notes: 'Low stock alert — verify Pembrolizumab lot before cycle 2.',
+    createdAt: dateOffset(0),
+  });
+  pharmacyController.createDispenseOrder({
+    prescriptionId: 5,
+    quantity: 1,
+    status: DispensingStatus.ON_HOLD,
+    notes: 'Hold pending Cisplatin restock delivery (0 vials on hand).',
+    createdAt: dateOffset(0),
+  });
+
   // Initial audit trail entries so the Admin Audit Log is populated on startup
   const seededLogs = [
     {
@@ -899,6 +1013,27 @@ export async function seedDemoData(): Promise<void> {
       category: AuditCategory.BILLING, action: 'CLAIM_APPROVED',
       summary: 'Verified Port-a-Cath surgical claim approval ($6,200.00; $5,450.00 covered).',
       targetLabel: 'CLM · PT-1042',
+    },
+    {
+      days: 0, h: 9, m: 22,
+      userId: receptionistId, username: 'receptionist', role: 'Receptionist',
+      category: AuditCategory.PATIENT, action: 'ALLERGY_ADDED',
+      summary: 'Documented severe Platinum allergy (anaphylaxis) on Marcus Okafor.',
+      targetLabel: 'PT-1089',
+    },
+    {
+      days: 0, h: 9, m: 40,
+      userId: elenaId, username: 'doctor', role: 'Oncologist',
+      category: AuditCategory.PHARMACY, action: 'STOCK_ALERT',
+      summary: 'Flagged Cisplatin (OUT OF STOCK) and Pembrolizumab / Carboplatin (LOW STOCK).',
+      targetLabel: 'Pharmacy Inventory',
+    },
+    {
+      days: 0, h: 10, m: 5,
+      userId: receptionistId, username: 'receptionist', role: 'Receptionist',
+      category: AuditCategory.PHARMACY, action: 'DISPENSE_READY',
+      summary: 'Staged Ondansetron 8 mg oral refill pack for outpatient pickup.',
+      targetLabel: 'Dispense #2 · PT-1042',
     },
   ];
 

@@ -1,0 +1,361 @@
+<%- include('partials/header') %>
+
+<div class="page-header">
+  <div>
+    <h1>Pharmacy &amp; Dispensing</h1>
+    <p class="page-subtitle">Monitor medicine stock levels, expiry alerts, allergy checks, and fulfill the dispensing queue.</p>
+  </div>
+</div>
+
+<% if (summary.outOfStockCount > 0 || summary.lowStockCount > 0) { %>
+  <div class="stock-alert-strip <%= summary.outOfStockCount > 0 ? 'critical' : '' %>" role="status">
+    <div>
+      <strong>Inventory Alert:</strong>
+      <% if (summary.outOfStockCount > 0) { %>
+        <%= summary.outOfStockCount %> out of stock
+      <% } %>
+      <% if (summary.outOfStockCount > 0 && summary.lowStockCount > 0) { %> · <% } %>
+      <% if (summary.lowStockCount > 0) { %>
+        <%= summary.lowStockCount %> low stock
+      <% } %>
+      <% if (summary.expiringSoonCount > 0) { %>
+        · <%= summary.expiringSoonCount %> expiring within 60 days
+      <% } %>
+    </div>
+    <a href="#inventory" class="btn secondary btn-compact" onclick="filterToAlerts()">Review Stock Alerts</a>
+  </div>
+<% } %>
+
+<section class="kpi-strip" aria-label="Pharmacy summary">
+  <div class="kpi-cell">
+    <p class="kpi-label">Total Medicines</p>
+    <p class="kpi-value tabular"><%= summary.totalMedicines %></p>
+    <p class="kpi-note"><%= summary.expiringSoonCount > 0 ? summary.expiringSoonCount + ' expiring soon' : 'All lots > 60d' %></p>
+  </div>
+  <div class="kpi-cell">
+    <p class="kpi-label">Low / Out of Stock</p>
+    <p class="kpi-value tabular" style="color: <%= summary.outOfStockCount > 0 ? 'var(--err-text)' : (summary.lowStockCount > 0 ? 'var(--warn-text)' : 'var(--ok-text)') %>;">
+      <%= summary.lowStockCount + summary.outOfStockCount %>
+    </p>
+    <p class="kpi-note"><%= summary.outOfStockCount %> out · <%= summary.lowStockCount %> low</p>
+  </div>
+  <div class="kpi-cell">
+    <p class="kpi-label">Pending Dispenses</p>
+    <p class="kpi-value tabular" style="color: <%= summary.pendingDispenses > 0 ? 'var(--warn-text)' : 'var(--text-primary)' %>;">
+      <%= summary.pendingDispenses + summary.readyDispenses %>
+    </p>
+    <p class="kpi-note"><%= summary.pendingDispenses %> pending · <%= summary.readyDispenses %> ready</p>
+  </div>
+  <div class="kpi-cell">
+    <p class="kpi-label">Dispensed Orders</p>
+    <p class="kpi-value tabular" style="color: var(--ok-text);"><%= summary.dispensedCount %></p>
+    <p class="kpi-note">Completed fulfillments</p>
+  </div>
+</section>
+
+<section class="panel" id="dispensing-queue">
+  <div class="panel-header">
+    <h2>Dispensing Queue</h2>
+    <div class="panel-actions no-print">
+      <span class="panel-meta tabular" id="disp-count"><%= dispensingQueue.length %> shown</span>
+      <a href="/pharmacy/reports/dispensing.csv" class="btn secondary btn-compact">Export CSV</a>
+      <button type="button" class="secondary btn-compact" onclick="window.print()">Print</button>
+    </div>
+  </div>
+
+  <div class="toolbar no-print">
+    <input
+      type="search"
+      id="disp-search"
+      class="search-input"
+      placeholder="Search patient, medicine, or SKU..."
+      oninput="filterDispensing()"
+      aria-label="Search dispensing queue"
+    />
+    <div class="segmented" role="group" aria-label="Filter dispensing queue">
+      <button type="button" class="active" data-dstatus="ALL" onclick="setDispFilter(this)">All</button>
+      <button type="button" data-dstatus="PENDING" onclick="setDispFilter(this)">Pending</button>
+      <button type="button" data-dstatus="READY" onclick="setDispFilter(this)">Ready</button>
+      <button type="button" data-dstatus="ON_HOLD" onclick="setDispFilter(this)">On Hold</button>
+      <button type="button" data-dstatus="DISPENSED" onclick="setDispFilter(this)">Dispensed</button>
+    </div>
+  </div>
+
+  <% if (dispensingQueue.length === 0) { %>
+    <div class="empty-state"><strong>Dispensing queue is clear</strong>New prescriptions and approved refills appear here automatically.</div>
+  <% } else { %>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Queue #</th>
+            <th>Patient</th>
+            <th>Medicine &amp; Regimen</th>
+            <th>Stock</th>
+            <th>Safety Check</th>
+            <th>Status</th>
+            <th class="num no-print">Manage</th>
+          </tr>
+        </thead>
+        <tbody id="disp-tbody">
+          <% dispensingQueue.forEach(function(rec) { %>
+            <tr
+              data-disp-row="<%= rec.id %>"
+              data-status="<%= rec.status %>"
+              data-search="<%= (rec.patientName + ' ' + rec.patientIdCode + ' ' + rec.medicineName + ' ' + rec.medicineSku + ' ' + rec.lotNumber + ' ' + rec.notes).toLowerCase() %>"
+            >
+              <td class="mono" style="white-space: nowrap;">
+                <div>#<%= rec.id %></div>
+                <div class="row-sub">Rx #<%= rec.prescriptionId %></div>
+              </td>
+              <td style="white-space: nowrap;">
+                <div class="row-title"><%= rec.patientName %></div>
+                <div class="row-sub mono"><%= rec.patientIdCode %> · <%= rec.createdAt %></div>
+              </td>
+              <td>
+                <div class="row-title"><%= rec.medicineName %> <span class="mono" style="font-weight: 400; color: var(--text-muted); white-space: nowrap;"><%= rec.medicineSku %></span></div>
+                <div class="row-sub"><span class="mono"><%= rec.dosage %></span> · <%= rec.frequency %></div>
+                <% if (rec.notes) { %>
+                  <div class="row-sub" style="color: var(--text-secondary); max-width: 260px;"><%= rec.notes %></div>
+                <% } %>
+              </td>
+              <td style="white-space: nowrap;">
+                <div class="mono" style="font-weight: 600;"><%= rec.stockQty %> <%= rec.unitLabel %></div>
+                <div class="row-sub status-<%= rec.stockStatus.toLowerCase() %>"><%= formatEnumLabel(rec.stockStatus) %></div>
+              </td>
+              <td>
+                <% if (rec.safetyAlertSummary) { %>
+                  <div class="safety-alert <%= rec.hasSevereAllergy ? 'severe' : '' %>"><%= rec.safetyAlertSummary %></div>
+                <% } else { %>
+                  <span class="row-sub">Clear</span>
+                <% } %>
+              </td>
+              <td style="white-space: nowrap;">
+                <div class="status-<%= rec.status.toLowerCase() %>"><%= formatEnumLabel(rec.status) %></div>
+                <% if (rec.status === 'DISPENSED' && rec.dispensedAt) { %>
+                  <div class="row-sub mono"><%= rec.dispensedAt %></div>
+                <% } %>
+              </td>
+              <td class="num no-print" style="white-space: nowrap;">
+                <% if (rec.status === 'DISPENSED') { %>
+                  <span class="row-sub">Qty <span class="mono"><%= rec.quantity %></span></span>
+                <% } else { %>
+                  <div class="compact-form" style="justify-content: flex-end; flex-wrap: nowrap;">
+                    <form method="POST" action="/pharmacy/dispensing/<%= rec.id %>/status" class="compact-form" style="flex-wrap: nowrap; margin: 0;">
+                      <input type="number" name="quantity" min="1" max="50" value="<%= rec.quantity %>" aria-label="Dispense quantity" title="Quantity to dispense" />
+                      <% if (rec.status !== 'READY') { %>
+                        <button type="submit" name="status" value="READY" class="secondary btn-compact">Ready</button>
+                      <% } %>
+                      <button type="submit" name="status" value="DISPENSED" class="btn btn-compact">Dispense</button>
+                      <% if (rec.status !== 'ON_HOLD') { %>
+                        <button type="submit" name="status" value="ON_HOLD" class="danger-ghost">Hold</button>
+                      <% } %>
+                    </form>
+                  </div>
+                <% } %>
+              </td>
+            </tr>
+          <% }); %>
+        </tbody>
+      </table>
+    </div>
+  <% } %>
+</section>
+
+<section class="panel" id="inventory">
+  <div class="panel-header">
+    <h2>Pharmacy Inventory</h2>
+    <div class="panel-actions no-print">
+      <span class="panel-meta tabular" id="inv-count"><%= inventory.length %> shown</span>
+      <a href="/pharmacy/reports/inventory.csv" class="btn secondary btn-compact">Export CSV</a>
+    </div>
+  </div>
+
+  <div class="toolbar no-print">
+    <input
+      type="search"
+      id="inv-search"
+      class="search-input"
+      placeholder="Search SKU, medicine, lot, or tag..."
+      oninput="filterInventory()"
+      aria-label="Search inventory"
+    />
+    <div class="segmented" role="group" aria-label="Filter inventory stock">
+      <button type="button" class="active" data-istatus="ALL" onclick="setInvFilter(this)">All</button>
+      <button type="button" data-istatus="ALERTS" id="inv-filter-alerts" onclick="setInvFilter(this)">Alerts (<%= summary.lowStockCount + summary.outOfStockCount %>)</button>
+      <button type="button" data-istatus="OUT_OF_STOCK" onclick="setInvFilter(this)">Out of Stock</button>
+      <button type="button" data-istatus="LOW_STOCK" onclick="setInvFilter(this)">Low Stock</button>
+      <button type="button" data-istatus="IN_STOCK" onclick="setInvFilter(this)">In Stock</button>
+    </div>
+  </div>
+
+  <% if (inventory.length === 0) { %>
+    <div class="empty-state"><strong>No medicines in inventory</strong>Doctors can add formulary items from the Medicine Catalogue.</div>
+  <% } else { %>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>SKU</th>
+            <th>Medicine</th>
+            <th>Lot / Expiry</th>
+            <th class="num">Stock Level</th>
+            <th>Status</th>
+            <th class="num no-print">Manage</th>
+          </tr>
+        </thead>
+        <tbody id="inv-tbody">
+          <% inventory.forEach(function(m) { %>
+            <tr
+              data-inv-row="<%= m.id %>"
+              data-stock="<%= m.stockStatus %>"
+              data-search="<%= (m.sku + ' ' + m.name + ' ' + m.pharmCompany + ' ' + m.lotNumber + ' ' + (m.contraindications || []).join(' ')).toLowerCase() %>"
+            >
+              <td class="mono" style="white-space: nowrap;"><%= m.sku %></td>
+              <td>
+                <div class="row-title"><%= m.name %></div>
+                <div class="row-sub"><%= m.pharmCompany %></div>
+                <% if (m.contraindications && m.contraindications.length > 0) { %>
+                  <div class="tag-row">
+                    <% m.contraindications.forEach(function(tag) { %>
+                      <span class="tag-inline"><%= tag %></span>
+                    <% }); %>
+                  </div>
+                <% } %>
+              </td>
+              <td style="white-space: nowrap;">
+                <div class="mono"><%= m.lotNumber || '—' %></div>
+                <div class="row-sub mono <%= m.isExpiringSoon ? 'expiry-warn' : '' %>">
+                  <%= m.expiryDate ? m.expiryDate + (m.isExpiringSoon ? ' · Expiring soon' : '') : 'No expiry set' %>
+                </div>
+              </td>
+              <td class="num" style="white-space: nowrap;">
+                <div class="mono" style="font-weight: 600;"><%= m.stockQty %> <%= m.unitLabel %></div>
+                <div class="row-sub">Reorder &le; <%= m.reorderLevel %></div>
+              </td>
+              <td style="white-space: nowrap;">
+                <span class="status-<%= m.stockStatus.toLowerCase() %>"><%= formatEnumLabel(m.stockStatus) %></span>
+                <% if (m.pendingDispenseCount > 0) { %>
+                  <div class="row-sub"><%= m.pendingDispenseCount %> queued</div>
+                <% } %>
+              </td>
+              <td class="num no-print" style="white-space: nowrap;">
+                <button type="button" class="secondary btn-compact" onclick="toggleInvEdit('<%= m.id %>')">Restock / Edit</button>
+              </td>
+            </tr>
+            <tr id="inv-edit-<%= m.id %>" class="inline-edit-row hidden no-print">
+              <td colspan="6">
+                <form method="POST" action="/pharmacy/inventory/<%= m.id %>/adjust">
+                  <div class="form-row-3">
+                    <div>
+                      <label for="inv-qty-<%= m.id %>">On-Hand Quantity</label>
+                      <input id="inv-qty-<%= m.id %>" name="setQty" type="number" min="0" value="<%= m.stockQty %>" required />
+                    </div>
+                    <div>
+                      <label for="inv-reorder-<%= m.id %>">Reorder Level</label>
+                      <input id="inv-reorder-<%= m.id %>" name="reorderLevel" type="number" min="0" value="<%= m.reorderLevel %>" required />
+                    </div>
+                    <div>
+                      <label for="inv-unit-<%= m.id %>">Unit Label</label>
+                      <input id="inv-unit-<%= m.id %>" name="unitLabel" type="text" value="<%= m.unitLabel %>" required />
+                    </div>
+                  </div>
+                  <div class="form-row-3">
+                    <div>
+                      <label for="inv-lot-<%= m.id %>">Lot Number</label>
+                      <input id="inv-lot-<%= m.id %>" name="lotNumber" type="text" value="<%= m.lotNumber %>" />
+                    </div>
+                    <div>
+                      <label for="inv-exp-<%= m.id %>">Expiry Date</label>
+                      <input id="inv-exp-<%= m.id %>" name="expiryDate" type="date" value="<%= m.expiryDate %>" />
+                    </div>
+                    <div>
+                      <label for="inv-tags-<%= m.id %>">Allergy / Class Tags (comma-separated)</label>
+                      <input id="inv-tags-<%= m.id %>" name="contraindicationsRaw" type="text" value="<%= (m.contraindications || []).join(', ') %>" placeholder="e.g. platinum, carboplatin" />
+                    </div>
+                  </div>
+                  <div class="inline-actions" style="margin-top: 12px;">
+                    <button type="submit" class="btn-compact">Save Inventory</button>
+                    <button type="button" class="secondary btn-compact" onclick="toggleInvEdit('<%= m.id %>')">Cancel</button>
+                  </div>
+                </form>
+              </td>
+            </tr>
+          <% }); %>
+        </tbody>
+      </table>
+    </div>
+  <% } %>
+</section>
+
+<script>
+  var currentDispStatus = 'ALL';
+  var currentInvStatus = 'ALL';
+
+  function setDispFilter(btn) {
+    currentDispStatus = btn.dataset.dstatus;
+    var btns = btn.parentElement.querySelectorAll('button');
+    for (var i = 0; i < btns.length; i++) btns[i].classList.remove('active');
+    btn.classList.add('active');
+    filterDispensing();
+  }
+
+  function filterDispensing() {
+    var q = (document.getElementById('disp-search').value || '').trim().toLowerCase();
+    var rows = document.querySelectorAll('#disp-tbody tr[data-disp-row]');
+    var shown = 0;
+    for (var i = 0; i < rows.length; i++) {
+      var row = rows[i];
+      var matchStatus = currentDispStatus === 'ALL' || row.dataset.status === currentDispStatus;
+      var matchQuery = !q || row.dataset.search.indexOf(q) !== -1;
+      var visible = matchStatus && matchQuery;
+      row.classList.toggle('hidden', !visible);
+      if (visible) shown++;
+    }
+    var countEl = document.getElementById('disp-count');
+    if (countEl) countEl.textContent = shown + ' shown';
+  }
+
+  function setInvFilter(btn) {
+    currentInvStatus = btn.dataset.istatus;
+    var btns = btn.parentElement.querySelectorAll('button');
+    for (var i = 0; i < btns.length; i++) btns[i].classList.remove('active');
+    btn.classList.add('active');
+    filterInventory();
+  }
+
+  function filterToAlerts() {
+    var btn = document.getElementById('inv-filter-alerts');
+    if (btn) setInvFilter(btn);
+  }
+
+  function filterInventory() {
+    var q = (document.getElementById('inv-search').value || '').trim().toLowerCase();
+    var rows = document.querySelectorAll('#inv-tbody tr[data-inv-row]');
+    var shown = 0;
+    for (var i = 0; i < rows.length; i++) {
+      var row = rows[i];
+      var st = row.dataset.stock;
+      var matchStatus =
+        currentInvStatus === 'ALL' ||
+        (currentInvStatus === 'ALERTS' ? (st === 'LOW_STOCK' || st === 'OUT_OF_STOCK') : st === currentInvStatus);
+      var matchQuery = !q || row.dataset.search.indexOf(q) !== -1;
+      var visible = matchStatus && matchQuery;
+      row.classList.toggle('hidden', !visible);
+      if (!visible) {
+        var editRow = document.getElementById('inv-edit-' + row.dataset.invRow);
+        if (editRow) editRow.classList.add('hidden');
+      }
+      if (visible) shown++;
+    }
+    var countEl = document.getElementById('inv-count');
+    if (countEl) countEl.textContent = shown + ' shown';
+  }
+
+  function toggleInvEdit(id) {
+    var row = document.getElementById('inv-edit-' + id);
+    if (row) row.classList.toggle('hidden');
+  }
+</script>
+
+<%- include('partials/footer') %>

@@ -42,6 +42,31 @@ export enum RefillStatus {
   DENIED = 'DENIED',
 }
 
+export enum StockStatus {
+  IN_STOCK = 'IN_STOCK',
+  LOW_STOCK = 'LOW_STOCK',
+  OUT_OF_STOCK = 'OUT_OF_STOCK',
+}
+
+export enum DispensingStatus {
+  PENDING = 'PENDING',
+  READY = 'READY',
+  DISPENSED = 'DISPENSED',
+  ON_HOLD = 'ON_HOLD',
+}
+
+export enum AllergySeverity {
+  MILD = 'MILD',
+  MODERATE = 'MODERATE',
+  SEVERE = 'SEVERE',
+}
+
+export interface PatientAllergy {
+  substance: string;
+  reaction: string;
+  severity: AllergySeverity;
+}
+
 export enum AppointmentStatus {
   SCHEDULED = 'SCHEDULED',
   COMPLETED = 'COMPLETED',
@@ -101,6 +126,13 @@ export interface Medicine {
   id: number;
   name: string;
   pharmCompany: string;
+  sku: string;
+  stockQty: number;
+  reorderLevel: number;
+  unitLabel: string;
+  lotNumber: string;
+  expiryDate: string;
+  contraindications: string[];
 }
 
 export interface Patient {
@@ -110,6 +142,7 @@ export interface Patient {
   birthDate: string;
   insurance: Insurance;
   patientFolderId: number | null;
+  allergies: PatientAllergy[];
 }
 
 export interface PatientFolder {
@@ -137,6 +170,23 @@ export interface Prescription {
   refillStatus: RefillStatus;
   refillRequestedAt: string;
   refillRequestNote: string;
+  dispensingStatus: DispensingStatus;
+  safetyAlertSummary: string;
+  safetyOverrideReason: string;
+}
+
+export interface DispensingRecord {
+  id: number;
+  prescriptionId: number;
+  patientFolderId: number;
+  medicineId: number;
+  quantity: number;
+  status: DispensingStatus;
+  lotNumber: string;
+  dispensedByUsername: string;
+  dispensedAt: string;
+  notes: string;
+  createdAt: string;
 }
 
 export interface Appointment {
@@ -297,6 +347,7 @@ export enum AuditCategory {
   MEDICINE = 'MEDICINE',
   BILLING = 'BILLING',
   INPATIENT = 'INPATIENT',
+  PHARMACY = 'PHARMACY',
 }
 
 export interface AuditLogEntry {
@@ -341,6 +392,10 @@ export function formatEnumLabel(value: string): string {
   if (cleaned === 'LAB') return 'Lab';
   if (cleaned === 'ICU') return 'ICU';
   if (cleaned === 'INFUSION_DAY') return 'Infusion Day';
+  if (cleaned === 'IN_STOCK') return 'In Stock';
+  if (cleaned === 'LOW_STOCK') return 'Low Stock';
+  if (cleaned === 'OUT_OF_STOCK') return 'Out of Stock';
+  if (cleaned === 'ON_HOLD') return 'On Hold';
   return cleaned
     .toLowerCase()
     .split('_')

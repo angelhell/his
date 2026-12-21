@@ -47,6 +47,58 @@
   </dl>
 </section>
 
+<section class="panel" id="allergies">
+  <div class="panel-header">
+    <h2>Allergies &amp; Safety Profile</h2>
+    <% var folderAllergies = (folder.patient && Array.isArray(folder.patient.allergies)) ? folder.patient.allergies : []; %>
+    <span class="panel-meta tabular"><%= folderAllergies.length %> documented</span>
+  </div>
+  <% if (folderAllergies.length === 0) { %>
+    <p class="field-hint" style="margin: 0 0 12px;">No known drug allergies documented for this patient.</p>
+  <% } else { %>
+    <ul class="allergy-list" style="margin-bottom: 16px;">
+      <% folderAllergies.forEach(function(a) { %>
+        <li class="allergy-item severity-<%= a.severity.toLowerCase() %>">
+          <div class="allergy-item-main">
+            <div class="allergy-item-title">
+              <span><%= a.substance %></span>
+              <span class="allergy-<%= a.severity.toLowerCase() %>"><%= formatEnumLabel(a.severity) %></span>
+            </div>
+            <div class="allergy-item-sub"><%= a.reaction %></div>
+          </div>
+          <form method="POST" action="/patients/<%= encodeURIComponent(folder.patientIdCode) %>/allergies/remove" class="no-print" style="margin: 0;">
+            <input type="hidden" name="substance" value="<%= a.substance %>" />
+            <input type="hidden" name="returnTo" value="/doctor/folders/<%= folder.id %>#allergies" />
+            <button type="submit" class="danger-ghost">Remove</button>
+          </form>
+        </li>
+      <% }); %>
+    </ul>
+  <% } %>
+  <form method="POST" action="/patients/<%= encodeURIComponent(folder.patientIdCode) %>/allergies" class="no-print" style="padding-top: 14px; border-top: 1px solid var(--border);">
+    <input type="hidden" name="returnTo" value="/doctor/folders/<%= folder.id %>#allergies" />
+    <div class="form-row-3" style="align-items: end;">
+      <div>
+        <label for="doc-allergy-sub">Substance / Drug Class</label>
+        <input id="doc-allergy-sub" name="substance" type="text" placeholder="e.g. Platinum, Taxane, Penicillin" required />
+      </div>
+      <div>
+        <label for="doc-allergy-sev">Severity</label>
+        <select id="doc-allergy-sev" name="severity" required>
+          <% allergySeverities.forEach(function(sev) { %>
+            <option value="<%= sev %>" <%= sev === 'MODERATE' ? 'selected' : '' %>><%= formatEnumLabel(sev) %></option>
+          <% }); %>
+        </select>
+      </div>
+      <div>
+        <label for="doc-allergy-react">Reaction</label>
+        <input id="doc-allergy-react" name="reaction" type="text" placeholder="e.g. Rash, bronchospasm" />
+      </div>
+    </div>
+    <button type="submit" class="secondary btn-compact" style="margin-top: 12px;">Add Allergy</button>
+  </form>
+</section>
+
 <section class="panel">
   <div class="panel-header">
     <h2>Clinical Anamnesis</h2>
@@ -309,6 +361,17 @@
               <td>
                 <div class="row-title"><%= rx.medicineName %></div>
                 <div class="row-sub"><%= rx.pharmCompany %></div>
+                <% if (rx.dispensingStatus) { %>
+                  <div class="row-sub">Pharmacy: <span class="status-<%= rx.dispensingStatus.toLowerCase() %>"><%= formatEnumLabel(rx.dispensingStatus) %></span></div>
+                <% } %>
+                <% if (rx.safetyAlertSummary) { %>
+                  <div class="safety-alert <%= rx.safetyAlertSummary.indexOf('SEVERE') !== -1 ? 'severe' : '' %>">
+                    <%= rx.safetyAlertSummary %>
+                    <% if (rx.safetyOverrideReason) { %>
+                      <div style="margin-top: 2px; font-weight: 500;">Override: <%= rx.safetyOverrideReason %></div>
+                    <% } %>
+                  </div>
+                <% } %>
                 <% if (rx.notes) { %>
                   <div class="row-sub" style="color: var(--text-secondary); max-width: 240px;"><%= rx.notes %></div>
                 <% } %>
@@ -387,8 +450,16 @@
                       </select>
                     </div>
                   </div>
-                  <label for="f-edit-notes-<%= rx.id %>">Administration Notes</label>
-                  <input id="f-edit-notes-<%= rx.id %>" name="notes" type="text" value="<%= rx.notes %>" />
+                  <div class="form-row">
+                    <div>
+                      <label for="f-edit-notes-<%= rx.id %>">Administration Notes</label>
+                      <input id="f-edit-notes-<%= rx.id %>" name="notes" type="text" value="<%= rx.notes %>" />
+                    </div>
+                    <div>
+                      <label for="f-edit-override-<%= rx.id %>">Safety Override Reason (required for severe allergy)</label>
+                      <input id="f-edit-override-<%= rx.id %>" name="safetyOverrideReason" type="text" value="<%= rx.safetyOverrideReason || '' %>" placeholder="Document clinical rationale" />
+                    </div>
+                  </div>
                   <div class="inline-actions" style="margin-top: 12px;">
                     <button type="submit" class="btn-compact">Save Changes</button>
                     <button type="button" class="secondary btn-compact" onclick="toggleFolderRxEdit('<%= rx.id %>')">Cancel</button>
@@ -444,8 +515,16 @@
         </div>
       </div>
 
-      <label for="notes">Administration Notes (optional)</label>
-      <textarea id="notes" name="notes" style="min-height: 64px;" placeholder="Premedication, monitoring requirements, or special instructions..."></textarea>
+      <div class="form-row">
+        <div>
+          <label for="notes">Administration Notes (optional)</label>
+          <textarea id="notes" name="notes" style="min-height: 64px;" placeholder="Premedication, monitoring requirements, or special instructions..."></textarea>
+        </div>
+        <div>
+          <label for="safetyOverrideReason">Safety Override Reason (required for severe allergy)</label>
+          <textarea id="safetyOverrideReason" name="safetyOverrideReason" style="min-height: 64px;" placeholder="Required only if prescribing despite a documented severe allergy..."></textarea>
+        </div>
+      </div>
 
       <button type="submit">Issue Prescription</button>
     </form>

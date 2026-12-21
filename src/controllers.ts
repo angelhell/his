@@ -1,6 +1,7 @@
 import bcrypt from 'bcryptjs';
 import {
   AdmissionStatus,
+  AllergySeverity,
   Appointment,
   AppointmentStatus,
   AppointmentType,
@@ -13,6 +14,8 @@ import {
   DiagnosticTest,
   DiagnosticTestCategory,
   DiagnosticTestStatus,
+  DispensingRecord,
+  DispensingStatus,
   HospitalBed,
   InpatientAdmission,
   Insurance,
@@ -21,6 +24,7 @@ import {
   Oncologist,
   OncologistType,
   Patient,
+  PatientAllergy,
   PatientFolder,
   Prescription,
   PrescriptionStatus,
@@ -28,6 +32,7 @@ import {
   SafeOncologist,
   SafeSurgeon,
   SafeUser,
+  StockStatus,
   Surgeon,
   SurgeonType,
   SurgicalCase,
@@ -44,6 +49,7 @@ import {
   bedDao,
   billingClaimDao,
   diagnosticTestDao,
+  dispensingDao,
   medicineDao,
   patientDao,
   patientFolderDao,
@@ -1041,6 +1047,427 @@ export const inpatientController = {
   },
 };
 
+export interface EnrichedMedicine extends Medicine {
+  prescriptionCount: number;
+  pendingDispenseCount: number;
+  stockStatus: StockStatus;
+  isExpiringSoon: boolean;
+}
+
+export interface EnrichedDispensingRecord extends DispensingRecord {
+  patientName: string;
+  patientIdCode: string;
+  medicineName: string;
+  medicineSku: string;
+  unitLabel: string;
+  dosage: string;
+  frequency: string;
+  stockQty: number;
+  stockStatus: StockStatus;
+  safetyAlertSummary: string;
+  hasSevereAllergy: boolean;
+}
+
+export interface PharmacySummary {
+  totalMedicines: number;
+  lowStockCount: number;
+  outOfStockCount: number;
+  expiringSoonCount: number;
+  pendingDispenses: number;
+  readyDispenses: number;
+  dispensedCount: number;
+}
+
+export interface SafetyCheckResult {
+  allergyHits: Array<{ substance: string; reaction: string; severity: AllergySeverity; matchReason: string }>;
+  hasSevereAllergy: boolean;
+  duplicateActiveRx: boolean;
+  summary: string;
+}
+
+export function computeStockStatus(m: Medicine): StockStatus {
+  if (m.stockQty <= 0) return StockStatus.OUT_OF_STOCK;
+  if (m.stockQty <= m.reorderLevel) return StockStatus.LOW_STOCK;
+  return StockStatus.IN_STOCK;
+}
+
+function isExpiringWithinDays(expiryDate: string, days: number): boolean {
+  if (!expiryDate || !/^\d{4}-\d{2}-\d{2}$/.test(expiryDate)) return false;
+  const now = Date.now();
+  const exp = new Date(expiryDate + 'T00:00:00Z').getTime();
+  const diffDays = (exp - now) / (1000 * 60 * 60 * 24);
+  return diffDays <= days;
+}
+
+export function checkPrescriptionSafety(
+  patient: Patient | null,
+  medicine: Medicine,
+  folderId: number,
+  excludeRxId?: number
+): SafetyCheckResult {
+  const allergyHits: SafetyCheckResult['allergyHits'] = [];
+  if (patient && Array.isArray(patient.allergies)) {
+    const medNameLower = medicine.name.toLowerCase();
+    const tags = (medicine.contraindications || []).map((t) => t.toLowerCase());
+    for (const allergy of patient.allergies) {
+      const subLower = allergy.substance.trim().toLowerCase();
+      if (!subLower) continue;
+      if (medNameLower.includes(subLower) || subLower.includes(medNameLower)) {
+        allergyHits.push({
+          ...allergy,
+          matchReason: `Matches ${medicine.name}`,
+        });
+      } else {
+        const matchedTag = tags.find((t) => t.includes(subLower) || subLower.includes(t));
+        if (matchedTag) {
+          allergyHits.push({
+            ...allergy,
+            matchReason: `Class tag "${matchedTag}"`,
+          });
+        }
+      }
+    }
+  }
+
+  const duplicateActiveRx = prescriptionDao
+    .findByFolderId(folderId)
+    .some(
+      (rx) =>
+        rx.id !== excludeRxId &&
+        rx.medicineId === medicine.id &&
+        rx.status === PrescriptionStatus.ACTIVE
+    );
+
+  const hasSevereAllergy = allergyHits.some((h) => h.severity === AllergySeverity.SEVERE);
+  const parts: string[] = [];
+  for (const hit of allergyHits) {
+    parts.push(`${formatAllergySeverity(hit.severity)} allergy: ${hit.substance}${hit.reaction ? ' (' + hit.reaction + ')' : ''}`);
+  }
+  if (duplicateActiveRx) {
+    parts.push(`Duplicate active ${medicine.name} regimen`);
+  }
+  return {
+    allergyHits,
+    hasSevereAllergy,
+    duplicateActiveRx,
+    summary: parts.join(' · '),
+  };
+}
+
+function formatAllergySeverity(s: AllergySeverity): string {
+  if (s === AllergySeverity.SEVERE) return 'SEVERE';
+  if (s === AllergySeverity.MODERATE) return 'Moderate';
+  return 'Mild';
+}
+
+function enrichMedicine(m: Medicine): EnrichedMedicine {
+  const rxCount = prescriptionDao.listAll().filter((rx) => rx.medicineId === m.id).length;
+  const pendingDispenseCount = dispensingDao
+    .listAll()
+    .filter(
+      (d) =>
+        d.medicineId === m.id &&
+        (d.status === DispensingStatus.PENDING || d.status === DispensingStatus.READY)
+    ).length;
+  return {
+    ...m,
+    prescriptionCount: rxCount,
+    pendingDispenseCount,
+    stockStatus: computeStockStatus(m),
+    isExpiringSoon: isExpiringWithinDays(m.expiryDate, 60),
+  };
+}
+
+function enrichDispensingRecord(rec: DispensingRecord): EnrichedDispensingRecord {
+  const folder = patientFolderDao.findById(rec.patientFolderId);
+  const patient = folder ? patientDao.getPatient(folder.patientIdCode) : null;
+  const medicine = medicineDao.findById(rec.medicineId);
+  const rx = prescriptionDao.findById(rec.prescriptionId);
+  const safety = medicine
+    ? checkPrescriptionSafety(patient, medicine, rec.patientFolderId, rec.prescriptionId)
+    : { hasSevereAllergy: false, summary: '' };
+
+  return {
+    ...rec,
+    patientName: patient ? `${patient.name} ${patient.surname}` : folder?.patientIdCode ?? 'Unknown',
+    patientIdCode: patient ? patient.idCode : folder?.patientIdCode ?? '—',
+    medicineName: medicine ? medicine.name : `Medicine #${rec.medicineId}`,
+    medicineSku: medicine ? medicine.sku : '—',
+    unitLabel: medicine ? medicine.unitLabel : 'unit',
+    dosage: rx ? rx.dosage : '—',
+    frequency: rx ? rx.frequency : '—',
+    stockQty: medicine ? medicine.stockQty : 0,
+    stockStatus: medicine ? computeStockStatus(medicine) : StockStatus.OUT_OF_STOCK,
+    safetyAlertSummary: rx?.safetyAlertSummary || safety.summary,
+    hasSevereAllergy: safety.hasSevereAllergy,
+  };
+}
+
+function compareDispensing(a: DispensingRecord, b: DispensingRecord): number {
+  const rank = (s: DispensingStatus) => {
+    switch (s) {
+      case DispensingStatus.PENDING: return 0;
+      case DispensingStatus.READY: return 1;
+      case DispensingStatus.ON_HOLD: return 2;
+      case DispensingStatus.DISPENSED: return 3;
+    }
+  };
+  const rDiff = rank(a.status) - rank(b.status);
+  if (rDiff !== 0) return rDiff;
+  return b.id - a.id;
+}
+
+export const pharmacyController = {
+  getSummary(): PharmacySummary {
+    const meds = medicineDao.listMedicines();
+    const records = dispensingDao.listAll();
+    return {
+      totalMedicines: meds.length,
+      lowStockCount: meds.filter((m) => computeStockStatus(m) === StockStatus.LOW_STOCK).length,
+      outOfStockCount: meds.filter((m) => computeStockStatus(m) === StockStatus.OUT_OF_STOCK).length,
+      expiringSoonCount: meds.filter((m) => isExpiringWithinDays(m.expiryDate, 60)).length,
+      pendingDispenses: records.filter((r) => r.status === DispensingStatus.PENDING).length,
+      readyDispenses: records.filter((r) => r.status === DispensingStatus.READY).length,
+      dispensedCount: records.filter((r) => r.status === DispensingStatus.DISPENSED).length,
+    };
+  },
+
+  listInventory(): EnrichedMedicine[] {
+    return medicineDao
+      .listMedicines()
+      .map(enrichMedicine)
+      .sort((a, b) => {
+        const rank = (s: StockStatus) =>
+          s === StockStatus.OUT_OF_STOCK ? 0 : s === StockStatus.LOW_STOCK ? 1 : 2;
+        const rDiff = rank(a.stockStatus) - rank(b.stockStatus);
+        return rDiff !== 0 ? rDiff : a.name.localeCompare(b.name);
+      });
+  },
+
+  listDispensingQueue(): EnrichedDispensingRecord[] {
+    return dispensingDao.listAll().sort(compareDispensing).map(enrichDispensingRecord);
+  },
+
+  adjustStock(params: {
+    medicineId: number;
+    setQty?: number;
+    deltaQty?: number;
+    reorderLevel?: number;
+    lotNumber?: string;
+    expiryDate?: string;
+    unitLabel?: string;
+    contraindicationsRaw?: string;
+  }): ActionResult<Medicine> {
+    const med = medicineDao.findById(params.medicineId);
+    if (!med) {
+      return { ok: false, error: 'Medicine not found.' };
+    }
+    let nextQty = med.stockQty;
+    if (params.setQty !== undefined && Number.isFinite(params.setQty)) {
+      nextQty = Math.floor(params.setQty);
+    } else if (params.deltaQty !== undefined && Number.isFinite(params.deltaQty)) {
+      nextQty = med.stockQty + Math.floor(params.deltaQty);
+    }
+    if (nextQty < 0) {
+      return { ok: false, error: `Stock quantity cannot be negative (current: ${med.stockQty}).` };
+    }
+    const nextReorder =
+      params.reorderLevel !== undefined && Number.isFinite(params.reorderLevel) && params.reorderLevel >= 0
+        ? Math.floor(params.reorderLevel)
+        : med.reorderLevel;
+    const expiryDate = params.expiryDate !== undefined ? params.expiryDate.trim() : med.expiryDate;
+    if (expiryDate && !isValidDateString(expiryDate)) {
+      return { ok: false, error: 'Expiry date must use YYYY-MM-DD format.' };
+    }
+    const contraindications =
+      params.contraindicationsRaw !== undefined
+        ? params.contraindicationsRaw
+            .split(/[,;\n]+/)
+            .map((s) => s.trim().toLowerCase())
+            .filter((s) => s.length > 0)
+        : med.contraindications;
+
+    const updated = medicineDao.save({
+      ...med,
+      stockQty: nextQty,
+      reorderLevel: nextReorder,
+      lotNumber: params.lotNumber !== undefined ? params.lotNumber.trim() : med.lotNumber,
+      expiryDate,
+      unitLabel: (params.unitLabel !== undefined ? params.unitLabel.trim() : med.unitLabel) || med.unitLabel,
+      contraindications,
+    });
+    return {
+      ok: true,
+      message: `Updated ${updated.name} stock to ${updated.stockQty} ${updated.unitLabel}(s).`,
+      data: updated,
+    };
+  },
+
+  createDispenseOrder(params: {
+    prescriptionId: number;
+    quantity?: number;
+    status?: DispensingStatus;
+    notes?: string;
+    createdAt?: string;
+  }): ActionResult<DispensingRecord> {
+    const rx = prescriptionDao.findById(params.prescriptionId);
+    if (!rx) {
+      return { ok: false, error: 'Prescription not found.' };
+    }
+    const med = medicineDao.findById(rx.medicineId);
+    if (!med) {
+      return { ok: false, error: 'Medicine not found.' };
+    }
+    const quantity = Math.max(1, Math.floor(params.quantity ?? 1));
+    const status =
+      params.status && getEnumValues(DispensingStatus).includes(params.status)
+        ? params.status
+        : DispensingStatus.PENDING;
+
+    const rec = dispensingDao.save({
+      prescriptionId: rx.id,
+      patientFolderId: rx.patientFolderId,
+      medicineId: med.id,
+      quantity,
+      status,
+      lotNumber: med.lotNumber,
+      dispensedByUsername: status === DispensingStatus.DISPENSED ? 'pharmacy' : '',
+      dispensedAt: status === DispensingStatus.DISPENSED ? (params.createdAt || new Date().toISOString().slice(0, 10)) : '',
+      notes: (params.notes ?? '').trim(),
+      createdAt: (params.createdAt ?? '').trim() || new Date().toISOString().slice(0, 10),
+    });
+    prescriptionDao.save({ ...rx, dispensingStatus: status });
+    return {
+      ok: true,
+      message: `Queued ${quantity} ${med.unitLabel}(s) of ${med.name} for dispensing.`,
+      data: rec,
+    };
+  },
+
+  updateDispenseStatus(params: {
+    dispenseId: number;
+    status: DispensingStatus;
+    quantity?: number;
+    lotNumber?: string;
+    notes?: string;
+    actorUsername: string;
+  }): ActionResult<DispensingRecord> {
+    const rec = dispensingDao.findById(params.dispenseId);
+    if (!rec) {
+      return { ok: false, error: 'Dispensing order not found.' };
+    }
+    if (!getEnumValues(DispensingStatus).includes(params.status)) {
+      return { ok: false, error: 'Invalid dispensing status.' };
+    }
+    const med = medicineDao.findById(rec.medicineId);
+    if (!med) {
+      return { ok: false, error: 'Linked medicine not found.' };
+    }
+    const nextQty =
+      params.quantity !== undefined && Number.isFinite(params.quantity) && params.quantity > 0
+        ? Math.floor(params.quantity)
+        : rec.quantity;
+
+    let alertSuffix = '';
+    if (params.status === DispensingStatus.DISPENSED && rec.status !== DispensingStatus.DISPENSED) {
+      if (med.stockQty < nextQty) {
+        return {
+          ok: false,
+          error: `Insufficient stock for ${med.name}: ${med.stockQty} ${med.unitLabel}(s) on hand, ${nextQty} requested.`,
+        };
+      }
+      const remainingQty = med.stockQty - nextQty;
+      medicineDao.save({
+        ...med,
+        stockQty: remainingQty,
+      });
+      if (remainingQty <= 0) {
+        alertSuffix = ` Alert: ${med.name} is now OUT OF STOCK.`;
+      } else if (remainingQty <= med.reorderLevel) {
+        alertSuffix = ` Alert: ${med.name} is LOW STOCK (${remainingQty} left).`;
+      }
+    }
+
+    const updated = dispensingDao.save({
+      ...rec,
+      quantity: nextQty,
+      status: params.status,
+      lotNumber: (params.lotNumber ?? '').trim() || rec.lotNumber || med.lotNumber,
+      notes: params.notes !== undefined ? params.notes.trim() : rec.notes,
+      dispensedByUsername:
+        params.status === DispensingStatus.DISPENSED ? params.actorUsername : rec.dispensedByUsername,
+      dispensedAt:
+        params.status === DispensingStatus.DISPENSED
+          ? rec.dispensedAt || new Date().toISOString().slice(0, 10)
+          : rec.dispensedAt,
+    });
+
+    const rx = prescriptionDao.findById(rec.prescriptionId);
+    if (rx) {
+      prescriptionDao.save({ ...rx, dispensingStatus: params.status });
+    }
+
+    return {
+      ok: true,
+      message: `Dispense #${updated.id} (${med.name}) marked ${params.status.toLowerCase().replace('_', ' ')}.${alertSuffix}`,
+      data: updated,
+    };
+  },
+};
+
+export const allergyController = {
+  addAllergy(params: {
+    patientIdCode: string;
+    substance: string;
+    reaction: string;
+    severity: AllergySeverity;
+  }): ActionResult<Patient> {
+    const patient = patientDao.getPatient(params.patientIdCode);
+    if (!patient) {
+      return { ok: false, error: 'Patient not found.' };
+    }
+    const substance = params.substance.trim();
+    if (!substance) {
+      return { ok: false, error: 'Allergy substance or drug class is required.' };
+    }
+    if (!getEnumValues(AllergySeverity).includes(params.severity)) {
+      return { ok: false, error: 'Invalid allergy severity.' };
+    }
+    const current = Array.isArray(patient.allergies) ? patient.allergies : [];
+    if (current.some((a) => a.substance.toLowerCase() === substance.toLowerCase())) {
+      return { ok: false, error: `${substance} is already listed on this patient's allergy profile.` };
+    }
+    const entry: PatientAllergy = {
+      substance,
+      reaction: params.reaction.trim() || 'Unspecified reaction',
+      severity: params.severity,
+    };
+    const updated = { ...patient, allergies: [...current, entry] };
+    patientDao.save(updated);
+    return {
+      ok: true,
+      message: `Added ${substance} (${params.severity.toLowerCase()}) allergy to ${patient.name} ${patient.surname}.`,
+      data: updated,
+    };
+  },
+
+  removeAllergy(patientIdCode: string, substance: string): ActionResult<Patient> {
+    const patient = patientDao.getPatient(patientIdCode);
+    if (!patient) {
+      return { ok: false, error: 'Patient not found.' };
+    }
+    const target = substance.trim().toLowerCase();
+    const current = Array.isArray(patient.allergies) ? patient.allergies : [];
+    const next = current.filter((a) => a.substance.toLowerCase() !== target);
+    if (next.length === current.length) {
+      return { ok: false, error: 'Allergy entry not found.' };
+    }
+    const updated = { ...patient, allergies: next };
+    patientDao.save(updated);
+    return { ok: true, message: `Removed "${substance}" allergy.`, data: updated };
+  },
+};
+
 export const prescriptionController = {
   requestRefill(params: {
     prescriptionId: number;
@@ -1672,6 +2099,7 @@ export const receptionistController = {
       birthDate,
       insurance,
       patientFolderId: folder.id,
+      allergies: [],
     };
     patientDao.save(patient);
 
@@ -1903,7 +2331,19 @@ export const receptionistController = {
 };
 
 export const doctorController = {
-  addMedicineToCatalogue(name: string, pharmCompany: string): ActionResult<Medicine> {
+  addMedicineToCatalogue(
+    name: string,
+    pharmCompany: string,
+    options?: {
+      sku?: string;
+      stockQty?: number;
+      reorderLevel?: number;
+      unitLabel?: string;
+      lotNumber?: string;
+      expiryDate?: string;
+      contraindications?: string[];
+    }
+  ): ActionResult<Medicine> {
     const cleanName = name.trim();
     const cleanCompany = pharmCompany.trim();
     if (!cleanName || !cleanCompany) {
@@ -1919,7 +2359,20 @@ export const doctorController = {
     if (existing) {
       return { ok: false, error: `${cleanName} from ${cleanCompany} is already in the catalogue.` };
     }
-    const medicine = medicineDao.save({ name: cleanName, pharmCompany: cleanCompany });
+    const nextNum = medicineDao.listMedicines().reduce((max, m) => Math.max(max, m.id), 0) + 1;
+    const prefix = cleanName.replace(/[^a-zA-Z]/g, '').slice(0, 3).toUpperCase() || 'MED';
+    const sku = (options?.sku ?? '').trim().toUpperCase() || `RX-${prefix}-${String(nextNum).padStart(3, '0')}`;
+    const medicine = medicineDao.save({
+      name: cleanName,
+      pharmCompany: cleanCompany,
+      sku,
+      stockQty: Math.max(0, Math.floor(options?.stockQty ?? 10)),
+      reorderLevel: Math.max(0, Math.floor(options?.reorderLevel ?? 5)),
+      unitLabel: (options?.unitLabel ?? '').trim() || 'vial',
+      lotNumber: (options?.lotNumber ?? '').trim() || `LOT-${new Date().getUTCFullYear()}-${String(nextNum).padStart(2, '0')}`,
+      expiryDate: (options?.expiryDate ?? '').trim(),
+      contraindications: (options?.contraindications ?? []).map((t) => t.trim().toLowerCase()).filter(Boolean),
+    });
     return {
       ok: true,
       message: `${medicine.name} has been added to the catalogue.`,
@@ -1927,7 +2380,7 @@ export const doctorController = {
     };
   },
 
-  updateMedicine(id: number, name: string, pharmCompany: string): ActionResult<Medicine> {
+  updateMedicine(id: number, name: string, pharmCompany: string, contraindicationsRaw?: string): ActionResult<Medicine> {
     const medicine = medicineDao.findById(id);
     if (!medicine) {
       return { ok: false, error: 'Medicine not found.' };
@@ -1948,7 +2401,19 @@ export const doctorController = {
     if (duplicate) {
       return { ok: false, error: `${cleanName} from ${cleanCompany} already exists.` };
     }
-    const updated = medicineDao.save({ id, name: cleanName, pharmCompany: cleanCompany });
+    const contraindications =
+      contraindicationsRaw !== undefined
+        ? contraindicationsRaw
+            .split(/[,;\n]+/)
+            .map((s) => s.trim().toLowerCase())
+            .filter(Boolean)
+        : medicine.contraindications;
+    const updated = medicineDao.save({
+      ...medicine,
+      name: cleanName,
+      pharmCompany: cleanCompany,
+      contraindications,
+    });
     return { ok: true, message: `Updated ${updated.name}.`, data: updated };
   },
 
@@ -1968,15 +2433,8 @@ export const doctorController = {
     return { ok: true, message: `Removed ${medicine.name} from the catalogue.` };
   },
 
-  listMedicines(): Array<Medicine & { prescriptionCount: number }> {
-    const counts = new Map<number, number>();
-    for (const rx of prescriptionDao.listAll()) {
-      counts.set(rx.medicineId, (counts.get(rx.medicineId) ?? 0) + 1);
-    }
-    return medicineDao.listMedicines().map((m) => ({
-      ...m,
-      prescriptionCount: counts.get(m.id) ?? 0,
-    }));
+  listMedicines(): EnrichedMedicine[] {
+    return medicineDao.listMedicines().map(enrichMedicine);
   },
 
   listSurgeons(): SafeSurgeon[] {
@@ -2455,6 +2913,8 @@ export const doctorController = {
     refillStatus?: RefillStatus;
     refillRequestedAt?: string;
     refillRequestNote?: string;
+    safetyOverrideReason?: string;
+    skipAutoQueue?: boolean;
   }): ActionResult<Prescription> {
     const folder = patientFolderDao.findById(params.folderId);
     if (!folder) {
@@ -2477,6 +2937,16 @@ export const doctorController = {
       params.status && getEnumValues(PrescriptionStatus).includes(params.status)
         ? params.status
         : PrescriptionStatus.ACTIVE;
+
+    const patient = patientDao.getPatient(folder.patientIdCode);
+    const safety = checkPrescriptionSafety(patient, medicine, folder.id);
+    const overrideReason = (params.safetyOverrideReason ?? '').trim();
+    if (safety.hasSevereAllergy && !overrideReason) {
+      return {
+        ok: false,
+        error: `Safety Alert — ${safety.summary}. Choose a safer alternative or enter a clinical override reason to proceed.`,
+      };
+    }
 
     const refillsTotal = Math.max(0, Math.min(12, Math.floor(params.refillsTotal ?? 2)));
     const refillsUsed = Math.max(0, Math.min(refillsTotal, Math.floor(params.refillsUsed ?? 0)));
@@ -2501,10 +2971,30 @@ export const doctorController = {
       refillStatus,
       refillRequestedAt: (params.refillRequestedAt ?? '').trim(),
       refillRequestNote: (params.refillRequestNote ?? '').trim(),
+      dispensingStatus: status === PrescriptionStatus.ACTIVE ? DispensingStatus.PENDING : DispensingStatus.DISPENSED,
+      safetyAlertSummary: safety.summary,
+      safetyOverrideReason: overrideReason,
     });
+
+    if (status === PrescriptionStatus.ACTIVE && !params.skipAutoQueue) {
+      dispensingDao.save({
+        prescriptionId: rx.id,
+        patientFolderId: folder.id,
+        medicineId: medicine.id,
+        quantity: 1,
+        status: DispensingStatus.PENDING,
+        lotNumber: medicine.lotNumber,
+        dispensedByUsername: '',
+        dispensedAt: '',
+        notes: safety.summary ? `Verify safety note: ${safety.summary}` : 'New prescription queued for dispensing.',
+        createdAt: prescribedAt,
+      });
+    }
+
+    const cautionNote = safety.summary ? ` (Safety note: ${safety.summary})` : '';
     return {
       ok: true,
-      message: `Prescribed ${medicine.name} (${dosage}) to folder #${folder.id}.`,
+      message: `Prescribed ${medicine.name} (${dosage}) to folder #${folder.id}.${cautionNote}`,
       data: rx,
     };
   },
@@ -2519,6 +3009,7 @@ export const doctorController = {
     notes: string;
     status: PrescriptionStatus;
     refillsTotal: number;
+    safetyOverrideReason?: string;
   }): ActionResult<Prescription> {
     const rx = prescriptionDao.findById(params.prescriptionId);
     if (!rx) {
@@ -2552,6 +3043,16 @@ export const doctorController = {
       };
     }
 
+    const patient = patientDao.getPatient(folder.patientIdCode);
+    const safety = checkPrescriptionSafety(patient, medicine, folder.id, rx.id);
+    const overrideReason = (params.safetyOverrideReason ?? rx.safetyOverrideReason ?? '').trim();
+    if (safety.hasSevereAllergy && params.status === PrescriptionStatus.ACTIVE && !overrideReason) {
+      return {
+        ok: false,
+        error: `Safety Alert — ${safety.summary}. Choose a safer alternative or enter a clinical override reason.`,
+      };
+    }
+
     const updated = prescriptionDao.save({
       ...rx,
       medicineId: medicine.id,
@@ -2561,6 +3062,8 @@ export const doctorController = {
       notes: params.notes.trim(),
       status: params.status,
       refillsTotal: nextRefillsTotal,
+      safetyAlertSummary: safety.summary,
+      safetyOverrideReason: overrideReason,
     });
     return {
       ok: true,
@@ -2598,11 +3101,26 @@ export const doctorController = {
         ...rx,
         refillsUsed: nextUsed,
         refillStatus: RefillStatus.APPROVED,
+        dispensingStatus: DispensingStatus.PENDING,
         refillRequestNote: (params.note ?? '').trim() || `Refill approved (${rx.refillsTotal - nextUsed} remaining).`,
       });
+      if (medicine) {
+        dispensingDao.save({
+          prescriptionId: rx.id,
+          patientFolderId: rx.patientFolderId,
+          medicineId: medicine.id,
+          quantity: 1,
+          status: DispensingStatus.PENDING,
+          lotNumber: medicine.lotNumber,
+          dispensedByUsername: '',
+          dispensedAt: '',
+          notes: `Approved refill #${nextUsed} queued for pharmacy.`,
+          createdAt: new Date().toISOString().slice(0, 10),
+        });
+      }
       return {
         ok: true,
-        message: `Approved refill for ${label}. ${rx.refillsTotal - nextUsed} refill(s) remaining.`,
+        message: `Approved refill for ${label} and queued for pharmacy dispensing. ${rx.refillsTotal - nextUsed} refill(s) remaining.`,
         data: updated,
       };
     }
@@ -2664,6 +3182,7 @@ export const doctorController = {
     if (!folder || folder.specialistOncologistId !== params.doctorUserId) {
       return { ok: false, error: 'You are not authorized to remove this prescription.' };
     }
+    dispensingDao.deleteByPrescription(rx.id);
     prescriptionDao.delete(rx.id);
     return { ok: true, message: `Prescription #${rx.id} removed.` };
   },
